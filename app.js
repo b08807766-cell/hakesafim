@@ -677,11 +677,11 @@
     root.innerHTML = `<main class="login"><form class="card login__card" data-login novalidate>
       ${logo ? `<img class="login__logo" src="${esc(logo)}" alt="">` : ''}
       <h1>${esc(BP.name)}</h1>
-      <p class="login__sub">כניסה למערכת הניהול</p>
+      <p class="login__sub">כניסה עם המייל שלך</p>
       <div class="f"><label for="l-email">המייל שלך</label><input id="l-email" type="email" required dir="ltr" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></div>
       <button class="btn btn--primary" type="submit">שלחו לי קישור כניסה</button>
       <p class="login__note" data-login-note role="status">נשלח אליך מייל עם קישור. לוחצים עליו ונכנסים, בלי סיסמה.</p>
-    </form><p class="login__foot">רק מי שמנהל הכולל הוסיף לצוות יכול להיכנס</p></main>`;
+    </form><p class="login__foot">הכניסה רק לבני המשפחה. אין צורך בסיסמה.</p></main>`;
     root.querySelector('[data-login]').addEventListener('submit', async e => {
       e.preventDefault();
       const input = root.querySelector('#l-email');
@@ -752,7 +752,7 @@
     } catch (err) {
       const email = session?.user?.email || '';
       root.innerHTML = err && err.notInvited
-        ? `<main class="login"><div class="card login__card">${BP.brand && BP.brand.logo ? `<img class="login__logo" src="${esc(BP.brand.logo)}" alt="">` : ''}<h1>עוד לא הוספו אותך לצוות</h1><p class="login__note">נכנסת עם <span class="ltr">${esc(email)}</span>. בקש ממנהל הכולל להוסיף את המייל הזה בהגדרות, תחת "הצוות", ואז רענן את הדף.</p><button class="btn btn--ghost" data-logout>כניסה עם מייל אחר</button></div></main>`
+        ? `<main class="login"><div class="card login__card">${BP.brand && BP.brand.logo ? `<img class="login__logo" src="${esc(BP.brand.logo)}" alt="">` : ''}<h1>המייל הזה עוד לא הוסף</h1><p class="login__note">נכנסת עם <span class="ltr">${esc(email)}</span>. צריך שאהרן יוסיף אותו בהגדרות, תחת "המשפחה", ואז לרענן את הדף.</p><button class="btn btn--ghost" data-logout>כניסה עם מייל אחר</button></div></main>`
         : `<main class="login"><div class="card login__card"><h1>לא הצלחנו להתחבר</h1><p class="login__note">${esc(err.message || 'בדקו את החיבור לאינטרנט ונסו שוב.')}</p><button class="btn btn--ghost" onclick="location.reload()">לנסות שוב</button></div></main>`;
       const lo = root.querySelector('[data-logout]');
       if (lo) lo.addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
