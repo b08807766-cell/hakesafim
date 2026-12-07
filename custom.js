@@ -269,3 +269,88 @@
     h.toast('נשמר');
   });
 })();
+
+// ---------- מסך התנועות: האחרונה ראשונה, מקובץ לפי חודש ויום, הכנסה בירוק והוצאה בבירור ----------
+(function () {
+  'use strict';
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const ui = { f: '', q: '' };
+  const dateOf = r => String(r.date || r.created_at || '').slice(0, 10);
+  const fmt = n => '₪' + Math.round(n).toLocaleString('he-IL');
+
+  function dayLabel(iso) {
+    const d = new Date(iso + 'T00:00:00');
+    if (isNaN(d)) return 'בלי תאריך';
+    const diff = Math.round((new Date(new Date().toDateString()) - d) / 864e5);
+    if (diff === 0) return 'היום';
+    if (diff === 1) return 'אתמול';
+    return `יום ${DAYS[d.getDay()]}, ${d.getDate()} ב${MONTHS[d.getMonth()]}`;
+  }
+
+  LazyApp.view('list:tx', (params, h) => {
+    const cats = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c.name]));
+    const all = [...(h.rows.tx || [])].sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    const months = [];
+    for (const r of all) {
+      const mk = dateOf(r).slice(0, 7) || '—';
+      let m = months[months.length - 1];
+      if (!m || m.key !== mk) months.push(m = { key: mk, inc: 0, exp: 0, days: [] });
+      const inc = r.kind === 'הכנסה';
+      if (inc) m.inc += +r.amount || 0; else m.exp += +r.amount || 0;
+      let d = m.days[m.days.length - 1];
+      if (!d || d.key !== dateOf(r)) m.days.push(d = { key: dateOf(r), rows: [] });
+      d.rows.push(r);
+    }
+    const row = r => {
+      const inc = r.kind === 'הכנסה';
+      const cat = cats[r.category] || '';
+      const text = [r.desc, cat, r.notes, r.account].filter(Boolean).join(' ').toLowerCase();
+      return `<a class="txr ${inc ? 'inc' : 'exp'}" href="#/t/tx/${h.esc(r.id)}" data-k="${inc ? 'הכנסה' : 'הוצאה'}" data-t="${h.esc(text)}">
+        <span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span>
+        <span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${r.source ? ' · ' + h.esc(r.source) : ''}</small></span>
+        <span class="txr__amt ltr">${inc ? '+' : '−'}${fmt(+r.amount || 0)}</span></a>`;
+    };
+    const body = months.map(m => {
+      const [y, mm] = m.key.split('-');
+      return `<section class="txm" data-m>
+        <header class="txm__head"><h2>${MONTHS[+mm - 1] || ''} ${y || ''}</h2>
+          <div class="txm__sum"><span class="inc ltr">+${fmt(m.inc)}</span><span class="exp ltr">−${fmt(m.exp)}</span></div></header>
+        ${m.days.map(d => `<div class="txd" data-d><div class="txd__head">${h.esc(dayLabel(d.key))}</div>${d.rows.map(row).join('')}</div>`).join('')}
+      </section>`;
+    }).join('');
+    const nInc = all.filter(r => r.kind === 'הכנסה').length;
+    return `${h.top('תנועות', `${all.length} תנועות`)}
+      <div class="search">${h.icon('search')}<input type="search" data-tx-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
+      <div class="chips tx-chips">
+        <button class="chip-btn ${ui.f === '' ? 'on' : ''}" data-tx-f="">הכל <em>${all.length}</em></button>
+        <button class="chip-btn ${ui.f === 'הוצאה' ? 'on' : ''}" data-tx-f="הוצאה">הוצאות <em>${all.length - nInc}</em></button>
+        <button class="chip-btn ${ui.f === 'הכנסה' ? 'on' : ''}" data-tx-f="הכנסה">הכנסות <em>${nInc}</em></button>
+      </div>
+      <div class="txlist" data-txlist>${body || '<div class="empty"><b>עוד אין תנועות</b>הן יגיעו מהבנק כל בוקר, או שמוסיפים ידנית.</div>'}</div>
+      <div class="empty" data-tx-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
+      <a class="fab" href="#/t/tx/new">${h.icon('plus')}תנועה חדשה</a>`;
+  });
+
+  // סינון וחיפוש בלי לבנות את המסך מחדש (המקלדת לא נסגרת)
+  function apply() {
+    const box = document.querySelector('[data-txlist]');
+    if (!box) return;
+    const q = ui.q.trim().toLowerCase();
+    let any = false;
+    box.querySelectorAll('.txr').forEach(a => { const ok = (!ui.f || a.dataset.k === ui.f) && (!q || a.dataset.t.includes(q)); a.hidden = !ok; any = any || ok; });
+    box.querySelectorAll('[data-d]').forEach(d => { d.hidden = !d.querySelector('.txr:not([hidden])'); });
+    box.querySelectorAll('[data-m]').forEach(m => { m.hidden = !m.querySelector('.txr:not([hidden])'); });
+    const none = document.querySelector('[data-tx-none]');
+    if (none) none.hidden = any || !box.querySelector('.txr');
+  }
+  document.addEventListener('input', e => { if (e.target.matches('[data-tx-q]')) { ui.q = e.target.value; apply(); } });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-tx-f]');
+    if (!b) return;
+    ui.f = b.dataset.txF;
+    document.querySelectorAll('[data-tx-f]').forEach(x => x.classList.toggle('on', x === b));
+    apply();
+  });
+  new MutationObserver(() => { if (document.querySelector('[data-txlist]') && (ui.f || ui.q)) apply(); }).observe(document.getElementById('app') || document.body, { childList: true });
+})();

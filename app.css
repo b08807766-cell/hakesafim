@@ -477,3 +477,26 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .grp-table td a { color: inherit; text-decoration: none; }
 .month-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 .month-pick b { font-family: var(--font-head); font-size: 18px; }
+
+/* ---------- מסך התנועות (custom.js) ---------- */
+.tx-chips { margin-top: 12px; }
+.txm { margin-top: 22px; }
+.txm__head { position: sticky; top: 64px; z-index: 2; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 2px; background: var(--bg); }
+.txm__head h2 { font-size: 20px; }
+.txm__sum { display: flex; gap: 12px; font-size: 14px; font-weight: 600; }
+.txm__sum .inc { color: var(--c-green); }
+.txm__sum .exp { color: var(--muted); }
+.txd { margin-top: 6px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.txd__head { padding: 10px 16px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.txr { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: inherit; text-decoration: none; border-top: 1px solid var(--line); }
+.txd__head + .txr { border-top: 0; }
+.txr__ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.txr__ic .i { width: 19px; height: 19px; }
+.txr.inc .txr__ic { color: var(--c-green); background: color-mix(in srgb, var(--c-green) 14%, transparent); }
+.txr__main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.txr__main b { font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txr__main small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txr__main small em { font-style: normal; color: var(--c-yellow); }
+.txr__amt { flex: none; font-size: 17px; font-weight: 700; color: var(--text); }
+.txr.inc .txr__amt { color: var(--c-green); }
+.txlist { padding-bottom: 90px; }

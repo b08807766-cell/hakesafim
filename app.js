@@ -8,6 +8,8 @@
   const BP = window.BLUEPRINT;
   const CFG = window.APP_CONFIG || {};
   const LIVE = Boolean(CFG.supabaseUrl && CFG.supabaseKey);
+  // באפליקציית האנדרואיד (בלי דפדפן): נכנסים עם סיסמה, כי הקישור מהמייל נפתח בדפדפן
+  window.FF_NATIVE = /HakesafimApp/.test(navigator.userAgent);
   const Q = new URLSearchParams(location.search);
   const PREVIEW = Q.has('preview');
   const CLOUD = LIVE && !PREVIEW; // שומרים בענן רק כשמחוברים באמת (לא בתצוגה מקדימה)
@@ -468,6 +470,11 @@
         <a class="btn btn--ghost" href="blueprint.html">${icon('structure')}מבנה המערכת</a>
         ${LIVE ? `<p class="muted">מחובר בתור <span class="ltr">${esc(session?.user?.email || '')}</span></p><button class="btn btn--danger" data-logout>יציאה</button>` : `<p class="demo-note"><b>מצב הדגמה.</b> הנתונים נשמרים רק בדפדפן הזה. אחרי חיבור לענן המערכת עובדת מכל מכשיר, ועם הצוות.</p>`}
       </section>
+      ${LIVE ? `<section class="card set"><h3>סיסמה לאפליקציה בטלפון</h3>
+        <p class="muted">בטלפון בלי דפדפן אי אפשר ללחוץ על הקישור מהמייל. קובעים כאן סיסמה, ונכנסים איתה באפליקציה.</p>
+        <div class="f"><label for="s-pass">סיסמה חדשה (8 תווים לפחות)</label><input id="s-pass" type="password" autocomplete="new-password" dir="ltr"></div>
+        <button class="btn btn--primary" data-set-pass>שמירת הסיסמה</button>
+      </section>` : ''}
       <section class="card set"><h3>להוספה למסך הבית</h3>
         <p class="muted">באייפון: כפתור השיתוף ואז "הוספה למסך הבית". באנדרואיד: התפריט של Chrome ואז "התקנת אפליקציה".</p>
       </section>`;
@@ -510,7 +517,7 @@
       if (parts[2] === 'new') html = views.form(t, null, params);
       else if (parts[2] && parts[3] === 'edit') html = views.form(t, parts[2], params);
       else if (parts[2]) html = views.detail(t, parts[2]);
-      else html = views.list(t);
+      else html = customViews['list:' + t.id] ? customViews['list:' + t.id](params, helpers) : views.list(t);
     } else if (parts[0] === 'x' && customViews[parts[1]]) {
       active = 'x-' + parts[1];
       html = customViews[parts[1]](params, helpers);
@@ -600,6 +607,14 @@
       return;
     }
     if (el.hasAttribute('data-logout')) { await sb.auth.signOut(); location.reload(); }
+    if (el.hasAttribute('data-set-pass')) {
+      const inp = root.querySelector('#s-pass');
+      const pass = inp.value;
+      if (pass.length < 8) { toast('הסיסמה צריכה 8 תווים לפחות'); inp.focus(); return; }
+      const { error } = await sb.auth.updateUser({ password: pass });
+      inp.value = '';
+      toast(error ? 'לא הצלחנו לשמור. נסו שוב.' : 'הסיסמה נשמרה. אפשר להיכנס איתה באפליקציה בטלפון.');
+    }
   });
 
   root.addEventListener('change', async e => {
@@ -680,7 +695,9 @@
       <h1>${esc(BP.name)}</h1>
       <p class="login__sub">כניסה עם המייל שלך</p>
       <div class="f"><label for="l-email">המייל שלך</label><input id="l-email" type="email" required dir="ltr" autocomplete="email" inputmode="email" placeholder="name@gmail.com"></div>
-      <button class="btn btn--primary" type="submit">שלחו לי קישור כניסה</button>
+      <div class="f" data-pass-wrap ${window.FF_NATIVE ? '' : 'hidden'}><label for="l-pass">סיסמה</label><input id="l-pass" type="password" dir="ltr" autocomplete="current-password"></div>
+      <button class="btn btn--primary" type="submit" data-login-btn>${window.FF_NATIVE ? 'כניסה' : 'שלחו לי קישור כניסה'}</button>
+      <button class="btn btn--ghost" type="button" data-pass-toggle>${window.FF_NATIVE ? 'אין לי סיסמה, שלחו קישור למייל' : 'כניסה עם סיסמה'}</button>
       <p class="login__note" data-login-note role="status">נשלח אליך מייל עם קישור. לוחצים עליו ונכנסים, בלי סיסמה.</p>
     </form><p class="login__foot">הכניסה רק לבני המשפחה. אין צורך בסיסמה.</p></main>`;
     root.querySelector('[data-login]').addEventListener('submit', async e => {
@@ -691,12 +708,28 @@
       note.classList.remove('bad', 'ok');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { note.textContent = 'נראה שחסר משהו במייל. בדקו ונסו שוב.'; note.classList.add('bad'); input.focus(); return; }
       if (demo) { note.textContent = 'זו תצוגה בלבד. אחרי החיבור לענן יישלח כאן קישור אמיתי.'; note.classList.add('ok'); return; }
+      const pass = root.querySelector('[data-pass-wrap]').hidden ? '' : root.querySelector('#l-pass').value;
+      if (pass) {
+        note.textContent = 'נכנס...';
+        const { error: pe } = await sb.auth.signInWithPassword({ email, password: pass });
+        if (pe) { note.textContent = 'המייל או הסיסמה לא נכונים. את הסיסמה קובעים בהגדרות, מהמחשב.'; note.classList.add('bad'); return; }
+        location.reload(); return;
+      }
       note.textContent = 'שולח...';
       const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
       note.textContent = error ? 'לא הצלחנו לשלוח. בדקו את המייל ונסו שוב בעוד דקה.' : `שלחנו קישור ל-${email}. פותחים את המייל ולוחצים עליו.`;
       note.classList.add(error ? 'bad' : 'ok');
     });
   }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-pass-toggle]');
+    if (!t) return;
+    const w = root.querySelector('[data-pass-wrap]');
+    w.hidden = !w.hidden;
+    root.querySelector('[data-login-btn]').textContent = w.hidden ? 'שלחו לי קישור כניסה' : 'כניסה';
+    t.textContent = w.hidden ? 'כניסה עם סיסמה' : 'אין לי סיסמה, שלחו קישור למייל';
+    if (!w.hidden) root.querySelector('#l-pass').focus();
+  });
   async function loadLive() {
     let { data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)').limit(1);
     if (!mem || !mem.length) {

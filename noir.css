@@ -164,3 +164,10 @@
 [data-theme="noir"] .login, [data-theme="noir"] .auth { background: transparent; }
 [data-theme="noir"] .login h1, [data-theme="noir"] .auth h1 { font-family: var(--font-head); font-weight: 500; color: var(--champagne); }
 [data-theme="noir"] .alert-line b { font-weight: 600; color: var(--champagne); }
+[data-theme="noir"] .txm__head { background: linear-gradient(#0B0B0D 80%, transparent); }
+[data-theme="noir"] .txm__head h2 { font-family: var(--font-head); font-weight: 500; color: var(--champagne); font-size: 22px; }
+[data-theme="noir"] .txm__sum { font-family: var(--font-head); font-size: 16px; font-weight: 500; }
+[data-theme="noir"] .txr__amt { font-family: var(--font-head); font-size: 19px; font-weight: 500; color: #F7F0E1; }
+[data-theme="noir"] .txr.inc .txr__amt { color: var(--c-green); }
+[data-theme="noir"] .txr.exp .txr__ic { color: var(--gold); border: 1px solid var(--gold-soft); background: transparent; }
+[data-theme="noir"] .txr.inc .txr__ic { border: 1px solid rgb(123 196 154 / .35); }
