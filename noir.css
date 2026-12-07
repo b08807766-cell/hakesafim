@@ -1,6 +1,6 @@
 /* "שחור וזהב": ערכת העיצוב היוקרתית של הכספים שלנו.
    רקע כמעט שחור, כרטיסים כהים, זהב שמפניה לקווים ולמספרים.
-   כותרות ומספרים גדולים ב-Frank Ruhl Libre (עברית קלאסית עם סריפים), טקסט רץ ב-IBM Plex Sans Hebrew.
+   גופן Rubik (עגול ונעים) לכל האפליקציה.
    בלי גרדיאנטים צבעוניים ובלי צללים כבדים: קווי זהב דקים, מרווח נדיב ומספרים דקים וגדולים. */
 
 [data-theme="noir"] {
@@ -27,7 +27,7 @@
   --nav-text: #77736B;
   --nav-active: #E6CF9C;
   --nav-active-bg: transparent;
-  --font-head: 'Frank Ruhl Libre', 'IBM Plex Sans Hebrew', serif;
+  --font-head: 'Rubik', system-ui, sans-serif;
   --head-weight: 500;
   --num-weight: 400;
   --tile-1: var(--surface); --tile-2: var(--surface); --tile-3: var(--surface); --tile-4: var(--surface);
@@ -37,7 +37,7 @@
 
 /* ---------- בסיס ---------- */
 [data-theme="noir"] body {
-  font-family: 'IBM Plex Sans Hebrew', 'Assistant', system-ui, sans-serif;
+  font-family: 'Rubik', 'Heebo', system-ui, sans-serif;
   font-feature-settings: "tnum" 1;
   letter-spacing: .005em;
   -webkit-font-smoothing: antialiased;
@@ -141,7 +141,7 @@
 [data-theme="noir"] .bar i.over { background: var(--c-red); }
 [data-theme="noir"] .fin-card { padding: 0 18px 16px; border-radius: var(--radius-lg); }
 [data-theme="noir"] .fin-card > h3 { margin: 0 -18px 12px; padding: 18px 18px 14px; font-family: var(--font-head); font-size: 20px; font-weight: 500; text-align: start; border-bottom: 1px solid var(--line); }
-[data-theme="noir"] .fin-card > h3 a { font-family: 'IBM Plex Sans Hebrew', sans-serif; font-size: 13.5px; font-weight: 500; color: var(--gold); }
+[data-theme="noir"] .fin-card > h3 a { font-family: 'Rubik', sans-serif; font-size: 13.5px; font-weight: 500; color: var(--gold); }
 [data-theme="noir"] .budget-row { border-color: var(--line); }
 [data-theme="noir"] .budget-row .top-line b { font-weight: 600; }
 [data-theme="noir"] .budget-row .top-line span { color: var(--muted); }
