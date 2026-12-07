@@ -81,9 +81,9 @@
 
       <section class="fin-hero" aria-label="נשאר להוציא החודש">
         <small>${left >= 0 ? 'נשאר להוציא החודש' : 'חרגנו מהתקציב החודש ב'}</small>
-        <b><span class="ltr">${h.money(Math.abs(left)) || '₪0'}</span></b>
+        <b><span class="ltr">${h.money(Math.abs(left)) || h.money(0)}</span></b>
         ${bar(d.spent, d.budget)}
-        <p>הוצאתם ${h.money(d.spent) || '₪0'} מתוך ${h.money(d.budget) || '₪0'} · עוד ${daysLeft} ימים לסוף ${MONTHS[now.getMonth()]}</p>
+        <p>הוצאתם ${h.money(d.spent) || h.money(0)} מתוך ${h.money(d.budget) || h.money(0)} · עוד ${daysLeft} ימים לסוף ${MONTHS[now.getMonth()]}</p>
       </section>
 
       ${warnHtml}
@@ -98,11 +98,11 @@
 
       <section class="card fin-card"><h3>הכנסות מול הוצאות החודש</h3>
         <div class="io">
-          <div class="in"><small>נכנס</small><b class="ltr">${h.money(d.earned) || '₪0'}</b></div>
-          <div class="out"><small>יצא</small><b class="ltr">${h.money(d.spent) || '₪0'}</b></div>
-          <div class="net ${net < 0 ? 'minus' : 'plus'}"><small>${net < 0 ? 'במינוס החודש' : 'בפלוס החודש'}</small><b class="ltr">${h.money(Math.abs(net)) || '₪0'}</b></div>
+          <div class="in"><small>נכנס</small><b class="ltr">${h.money(d.earned) || h.money(0)}</b></div>
+          <div class="out"><small>יצא</small><b class="ltr">${h.money(d.spent) || h.money(0)}</b></div>
+          <div class="net ${net < 0 ? 'minus' : 'plus'}"><small>${net < 0 ? 'במינוס החודש' : 'בפלוס החודש'}</small><b class="ltr">${h.money(Math.abs(net)) || h.money(0)}</b></div>
         </div>
-        <div class="fin-split"><span>הכנסה צפויה לחודש: ${h.money(d.plannedIncome) || '₪0'}</span><span>תקציב הוצאות: ${h.money(d.budget) || '₪0'}</span></div>
+        <div class="fin-split"><span>הכנסה צפויה לחודש: ${h.money(d.plannedIncome) || h.money(0)}</span><span>תקציב הוצאות: ${h.money(d.budget) || h.money(0)}</span></div>
       </section>
 
       <section class="card fin-card"><h3>כמה נשאר בכל קטגוריה <a href="#/x/budget">הכל</a></h3>
@@ -149,7 +149,7 @@
     const sumTarget = list => list.reduce((a, c) => a + budgetOf(c), 0);
     const incNow = sumNow(d.incCats) + d.yearlyInc / 12, incTarget = sumTarget(d.incCats) + d.yearlyInc / 12;
     const expNow = sumNow(d.expCats) + d.yearlyExp / 12, expTarget = sumTarget(d.expCats) + d.yearlyExp / 12;
-    const line = (label, a, b, strong) => `<tr class="${strong ? 'sum' : ''}"><td>${label}</td><td class="n">${h.money(a) || '₪0'}</td><td class="n">${h.money(b) || '₪0'}</td></tr>`;
+    const line = (label, a, b, strong) => `<tr class="${strong ? 'sum' : ''}"><td>${label}</td><td class="n">${h.money(a) || h.money(0)}</td><td class="n">${h.money(b) || h.money(0)}</td></tr>`;
     return `${h.top('תקציב חודשי', monthLabel(key))}
       <div class="month-pick">
         <a class="btn btn--ghost btn--sm" href="#/x/budget?m=${shiftYm(key, -1)}">החודש הקודם</a>
@@ -166,7 +166,7 @@
           ${line('החזרי חובות לחודש', d.debtsMonthly, d.debtsMonthly)}
           ${line('הפרש כולל החזרי חובות', incNow - expNow - d.debtsMonthly, incTarget - expTarget - d.debtsMonthly, true)}
         </tbody></table>
-        <div class="fin-split"><span>בפועל החודש: נכנס ${h.money(d.earned) || '₪0'}, יצא ${h.money(d.spent) || '₪0'}</span></div>
+        <div class="fin-split"><span>בפועל החודש: נכנס ${h.money(d.earned) || h.money(0)}, יצא ${h.money(d.spent) || h.money(0)}</span></div>
       </section>
       <div class="btn-row"><a class="btn btn--ghost" href="#/t/categories">${h.icon('edit')}עריכת קטגוריות ויעדים</a></div>`;
   });
@@ -277,7 +277,7 @@
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
   const ui = { f: '', q: '' };
   const dateOf = r => String(r.date || r.created_at || '').slice(0, 10);
-  const fmt = n => '₪' + Math.round(n).toLocaleString('he-IL');
+  const fmt = n => '⁦₪ ' + Math.round(n).toLocaleString('en-US') + '⁩';
 
   function dayLabel(iso) {
     const d = new Date(iso + 'T00:00:00');

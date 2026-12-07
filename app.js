@@ -71,7 +71,8 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const digits = s => String(s || '').replace(/\D/g, '');
   const intl = s => { let d = digits(s); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
-  const money = n => (n === '' || n == null || isNaN(+n)) ? '' : new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 0 }).format(+n);
+  // הסכום ואחריו השקל (בקריאה מימין לשמאל): השקל משמאל למספר, בכל מקום במסך
+  const money = n => (n === '' || n == null || isNaN(+n)) ? '' : '⁦₪ ' + (+n < 0 ? '-' : '') + Math.abs(Math.round(+n)).toLocaleString('en-US') + '⁩';
   const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const dayDiff = iso => Math.round((dayStart(iso) - dayStart(new Date())) / 864e5);
   function relDay(iso) {
@@ -329,7 +330,7 @@
       if (k.period === 'week') rows = rows.filter(r => { const d = dayDiff(when(r)); return d >= 0 && d < 7; });
       if (k.period === 'month') rows = rows.filter(r => { const d = when(r); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
     }
-    if (k.sum) return money(rows.reduce((a, r) => a + (+r[k.sum] || 0), 0)) || '₪0';
+    if (k.sum) return money(rows.reduce((a, r) => a + (+r[k.sum] || 0), 0)) || money(0);
     return rows.length;
   }
 
