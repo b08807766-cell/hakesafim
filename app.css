@@ -466,6 +466,9 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .upc .amt small { color: var(--muted); }
 .alert-line { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--c-yellow) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c-yellow) 40%, transparent); color: var(--text); text-decoration: none; font-weight: 700; }
 .alert-line .i { flex: none; color: var(--c-yellow); }
+.alert-line.over { background: color-mix(in srgb, var(--c-red) 12%, var(--surface)); border-color: color-mix(in srgb, var(--c-red) 40%, transparent); }
+.alert-line.over .i { color: var(--c-red); }
+.alert-line + .alert-line { margin-top: 8px; }
 .grp-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .grp-table th { font-size: 12.5px; color: var(--muted); font-weight: 700; text-align: start; padding: 6px 4px; }
 .grp-table td { padding: 9px 4px; border-top: 1px solid var(--line); }

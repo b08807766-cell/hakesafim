@@ -16,6 +16,7 @@
   const root = document.getElementById('app');
 
   const THEMES = {
+    'noir': { label: 'שחור וזהב', sw: ['#0B0B0D', '#141417', '#F2EDE3', '#C9A45C'] },
     'mint-finance': { label: 'מנטה פיננסי', sw: ['#E8F5F6', '#FFFFFF', '#0F2A3D', '#0FA3B8'] },
     'clean-pro': { label: 'נקי ומקצועי', sw: ['#F4F5F7', '#FFFFFF', '#111827', '#2563EB'] },
     'bold-dark': { label: 'כהה ונועז', sw: ['#0C0C0F', '#18181D', '#F4F4F6', '#FFE14D'] },

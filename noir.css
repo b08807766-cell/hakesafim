@@ -1,0 +1,166 @@
+/* "שחור וזהב": ערכת העיצוב היוקרתית של הכספים שלנו.
+   רקע כמעט שחור, כרטיסים כהים, זהב שמפניה לקווים ולמספרים.
+   כותרות ומספרים גדולים ב-Frank Ruhl Libre (עברית קלאסית עם סריפים), טקסט רץ ב-IBM Plex Sans Hebrew.
+   בלי גרדיאנטים צבעוניים ובלי צללים כבדים: קווי זהב דקים, מרווח נדיב ומספרים דקים וגדולים. */
+
+[data-theme="noir"] {
+  --bg: #0B0B0D;
+  --bg-fx: radial-gradient(120% 60% at 50% -10%, #1A1712 0%, #0B0B0D 60%);
+  --surface: #141417;
+  --surface-2: #1B1B1F;
+  --text: #F2EDE3;
+  --muted: #9A958B;
+  --line: #26252A;
+  --line-strong: #34322F;
+  --accent: #C9A45C;
+  --on-accent: #0B0B0D;
+  --gold: #C9A45C;
+  --gold-soft: rgb(201 164 92 / .22);
+  --champagne: #E6CF9C;
+  --hero: #121214;
+  --on-hero: #F2EDE3;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 18px 40px -28px rgb(0 0 0 / .9);
+  --glass: none;
+  --nav-bg: #0F0F11;
+  --nav-text: #77736B;
+  --nav-active: #E6CF9C;
+  --nav-active-bg: transparent;
+  --font-head: 'Frank Ruhl Libre', 'IBM Plex Sans Hebrew', serif;
+  --head-weight: 500;
+  --num-weight: 400;
+  --tile-1: var(--surface); --tile-2: var(--surface); --tile-3: var(--surface); --tile-4: var(--surface);
+  --c-red: #E07A6E; --c-orange: #E09A5A; --c-yellow: #D9B25E; --c-green: #7BC49A; --c-teal: #6FBDB8; --c-blue: #8AA8E0; --c-purple: #B79AE0; --c-gray: #8F8A80;
+  color-scheme: dark;
+}
+
+/* ---------- בסיס ---------- */
+[data-theme="noir"] body {
+  font-family: 'IBM Plex Sans Hebrew', 'Assistant', system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: .005em;
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg) var(--bg-fx) no-repeat;
+  background-attachment: fixed;
+  color: var(--text);
+}
+[data-theme="noir"] h1, [data-theme="noir"] h2, [data-theme="noir"] h3 { letter-spacing: -.005em; }
+[data-theme="noir"] .i { stroke-width: 1.4; }
+[data-theme="noir"] ::selection { background: var(--gold); color: #0B0B0D; }
+[data-theme="noir"] :focus-visible { outline: 1.5px solid var(--gold); outline-offset: 2px; }
+[data-theme="noir"] a { color: inherit; }
+
+/* ---------- כותרת עליונה ---------- */
+[data-theme="noir"] .top { min-height: 68px; background: linear-gradient(#0B0B0D 70%, transparent); }
+[data-theme="noir"] .top__title h1 { font-family: var(--font-head); font-size: 21px; font-weight: 500; color: var(--champagne); letter-spacing: .02em; }
+[data-theme="noir"] .top__title small { font-size: 13px; margin-top: 2px; color: var(--muted); }
+[data-theme="noir"] .avatar { width: 42px; height: 42px; font-size: 16px; font-weight: 500; color: #0B0B0D; background: linear-gradient(145deg, #E6CF9C, #B08A43); box-shadow: 0 0 0 1px #0B0B0D, 0 0 0 2px var(--gold-soft); }
+[data-theme="noir"] .icon-btn { width: 42px; height: 42px; color: var(--champagne); background: var(--surface); border: 1px solid var(--line); box-shadow: none; }
+
+/* ---------- ניווט תחתון ---------- */
+[data-theme="noir"] .nav { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: rgb(15 15 17 / .94); backdrop-filter: blur(14px); border-top: 1px solid var(--line); box-shadow: none; gap: 0; }
+[data-theme="noir"] .nav a { position: relative; flex: 1; min-width: 0; padding: 9px 2px 7px; gap: 3px; border-radius: 0; font-size: 11.5px; font-weight: 500; color: var(--nav-text); background: transparent; }
+[data-theme="noir"] .nav a .i { width: 22px; height: 22px; }
+[data-theme="noir"] .nav a.on { color: var(--champagne); font-weight: 600; background: transparent; }
+[data-theme="noir"] .nav a.on::before { content: ""; position: absolute; top: -6px; left: 32%; right: 32%; height: 1.5px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 12px rgb(201 164 92 / .7); }
+
+/* כפתור צף */
+[data-theme="noir"] .fab { bottom: calc(84px + env(safe-area-inset-bottom)); height: 54px; padding: 0 20px 0 22px; border-radius: 16px; font-weight: 600; font-size: 15.5px; color: #0B0B0D; background: linear-gradient(145deg, #E6CF9C, #B8914A); box-shadow: 0 16px 34px -14px rgb(201 164 92 / .55); }
+[data-theme="noir"] .fab .i { color: #0B0B0D; }
+
+/* ---------- כרטיסים וכותרות מקטע ---------- */
+[data-theme="noir"] .card { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+[data-theme="noir"] .section { margin-top: 32px; }
+[data-theme="noir"] .section__head h2 { position: relative; font-family: var(--font-head); font-size: 20px; font-weight: 500; padding-inline-start: 14px; }
+[data-theme="noir"] .section__head h2::before { content: ""; position: absolute; right: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; transform: rotate(45deg); background: var(--gold); }
+[data-theme="noir"] .section__head a { font-size: 13.5px; font-weight: 500; color: var(--gold); border-bottom: 1px solid var(--gold-soft); }
+
+/* ---------- דשבורד ---------- */
+[data-theme="noir"] .greet { margin-top: 8px; }
+[data-theme="noir"] .greet h1 { font-family: var(--font-head); font-size: 34px; font-weight: 400; letter-spacing: 0; }
+[data-theme="noir"] .greet p { font-size: 14.5px; color: var(--muted); }
+[data-theme="noir"] .kpi { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+[data-theme="noir"] .kpi b { font-weight: 400; color: var(--text); }
+[data-theme="noir"] .quick { margin-top: 18px; gap: 8px; }
+[data-theme="noir"] .chip-btn { height: 42px; padding: 0 15px; border-radius: 12px; color: var(--text); border: 1px solid var(--line-strong); background: var(--surface); font-weight: 500; font-size: 14.5px; }
+[data-theme="noir"] .chip-btn .i { width: 17px; height: 17px; color: var(--gold); }
+[data-theme="noir"] .chip-btn.on { color: #0B0B0D; background: var(--gold); border-color: var(--gold); }
+[data-theme="noir"] .chip-btn.on .i, [data-theme="noir"] .chip-btn.on em { color: #0B0B0D; opacity: 1; }
+
+/* ---------- רשימות ---------- */
+[data-theme="noir"] .search input { height: 50px; border-radius: 12px; color: var(--text); border: 1px solid var(--line-strong); box-shadow: none; background: var(--surface); }
+[data-theme="noir"] .search input::placeholder { color: var(--muted); }
+[data-theme="noir"] .search input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(201 164 92 / .14); }
+[data-theme="noir"] .seg-view { border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+[data-theme="noir"] .seg-view button { border-radius: 8px; font-weight: 500; color: var(--muted); }
+[data-theme="noir"] .seg-view button.on { color: #0B0B0D; background: var(--gold); box-shadow: none; }
+[data-theme="noir"] .list { gap: 8px; }
+[data-theme="noir"] .item { padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: none; transition: border-color .15s; }
+[data-theme="noir"] a.item:hover, [data-theme="noir"] .item:has(a:hover) { border-color: var(--gold-soft); }
+[data-theme="noir"] .item__av { width: 44px; height: 44px; border-radius: 50%; font-weight: 500; font-size: 15px; color: var(--gold); background: var(--surface-2); border: 1px solid var(--gold-soft); }
+[data-theme="noir"] .item__main b { font-weight: 600; font-size: 15.5px; }
+[data-theme="noir"] .item__main small, [data-theme="noir"] .item__end small { color: var(--muted); }
+[data-theme="noir"] .money { font-family: var(--font-head); font-weight: 500; font-size: 17px; color: var(--champagne); }
+[data-theme="noir"] .status { height: 24px; padding: 0 9px; gap: 6px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+[data-theme="noir"] .empty { padding: 36px 20px; border: 1px dashed var(--line-strong); border-radius: 14px; background: rgb(255 255 255 / .02); }
+[data-theme="noir"] .col { border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+
+/* ---------- כרטיס פרטים ---------- */
+[data-theme="noir"] .detail-hero { padding: 22px 20px; }
+[data-theme="noir"] .detail-hero h2 { font-family: var(--font-head); font-size: 28px; font-weight: 500; }
+[data-theme="noir"] .statuses button { height: 36px; border-radius: 8px; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); }
+[data-theme="noir"] .statuses button.on { color: #0B0B0D; background: var(--c); border-color: var(--c); }
+[data-theme="noir"] .action { padding: 12px 6px; border-radius: 12px; color: var(--text); background: var(--surface); border: 1px solid var(--line); box-shadow: none; font-weight: 500; }
+[data-theme="noir"] .action .i { color: var(--gold); }
+[data-theme="noir"] .fields { padding: 2px 18px; }
+[data-theme="noir"] .fields div { border-color: var(--line); }
+[data-theme="noir"] .fields dt { color: var(--muted); font-weight: 500; }
+
+/* ---------- טפסים ---------- */
+[data-theme="noir"] .f > label, [data-theme="noir"] .f > span { font-weight: 500; color: var(--text); font-size: 14px; }
+[data-theme="noir"] .f input, [data-theme="noir"] .f textarea, [data-theme="noir"] .f select { color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); font-size: 16.5px; }
+[data-theme="noir"] .f input:focus, [data-theme="noir"] .f textarea:focus, [data-theme="noir"] .f select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(201 164 92 / .14); }
+[data-theme="noir"] .pills label { height: 42px; padding: 0 14px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 12px; font-weight: 500; }
+[data-theme="noir"] .pills label:has(input:checked) { color: #0B0B0D; background: var(--gold); border-color: var(--gold); }
+[data-theme="noir"] .pills label.st:has(input:checked) { background: var(--c); border-color: var(--c); }
+[data-theme="noir"] .switch { color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 12px; font-weight: 500; }
+[data-theme="noir"] .btn, [data-theme="noir"] button.primary, [data-theme="noir"] .btn-primary { color: #0B0B0D; background: linear-gradient(145deg, #E6CF9C, #B8914A); border: 0; }
+
+/* ---------- רכיבי הכספים (custom.js) ---------- */
+[data-theme="noir"] .fin-hero { position: relative; overflow: hidden; margin-top: 18px; padding: 26px 22px 22px; border-radius: 22px; background: linear-gradient(160deg, #1C1A16 0%, #111113 70%); border: 1px solid rgb(201 164 92 / .28); box-shadow: 0 30px 60px -36px rgb(0 0 0 / 1); text-align: center; }
+[data-theme="noir"] .fin-hero::after { content: ""; position: absolute; inset: 8px; border: 1px solid rgb(230 207 156 / .12); border-radius: 16px; pointer-events: none; }
+[data-theme="noir"] .fin-hero::before { content: ""; position: absolute; left: 50%; top: -120px; width: 320px; height: 220px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgb(201 164 92 / .18), transparent); pointer-events: none; }
+[data-theme="noir"] .fin-hero small { font-size: 13px; font-weight: 500; letter-spacing: .12em; color: var(--champagne); opacity: 1; }
+[data-theme="noir"] .fin-hero b { margin-top: 6px; font-family: var(--font-head); font-size: 54px; font-weight: 400; color: #F7F0E1; letter-spacing: 0; }
+[data-theme="noir"] .fin-hero .bar { height: 4px; margin-top: 18px; background: rgb(255 255 255 / .08); }
+[data-theme="noir"] .fin-hero p { font-size: 14px; color: var(--muted); opacity: 1; }
+[data-theme="noir"] .bar { height: 6px; background: var(--surface-2); }
+[data-theme="noir"] .bar i { background: linear-gradient(90deg, #B8914A, #E6CF9C); }
+[data-theme="noir"] .bar i.warn { background: var(--c-yellow); }
+[data-theme="noir"] .bar i.over { background: var(--c-red); }
+[data-theme="noir"] .fin-card { padding: 0 18px 16px; border-radius: var(--radius-lg); }
+[data-theme="noir"] .fin-card > h3 { margin: 0 -18px 12px; padding: 18px 18px 14px; font-family: var(--font-head); font-size: 20px; font-weight: 500; text-align: start; border-bottom: 1px solid var(--line); }
+[data-theme="noir"] .fin-card > h3 a { font-family: 'IBM Plex Sans Hebrew', sans-serif; font-size: 13.5px; font-weight: 500; color: var(--gold); }
+[data-theme="noir"] .budget-row { border-color: var(--line); }
+[data-theme="noir"] .budget-row .top-line b { font-weight: 600; }
+[data-theme="noir"] .budget-row .top-line span { color: var(--muted); }
+[data-theme="noir"] .io div { background: var(--surface-2); border: 1px solid var(--line); }
+[data-theme="noir"] .io small { color: var(--muted); font-weight: 500; }
+[data-theme="noir"] .io b { font-family: var(--font-head); font-size: 26px; font-weight: 400; }
+[data-theme="noir"] .fin-split { color: var(--muted); }
+[data-theme="noir"] .upc { border-color: var(--line); }
+[data-theme="noir"] .upc .when { background: var(--surface-2); border: 1px solid var(--gold-soft); }
+[data-theme="noir"] .upc .when b { font-family: var(--font-head); color: var(--champagne); }
+[data-theme="noir"] .alert-line { font-weight: 400; font-size: 15px; line-height: 1.45; color: var(--text); background: rgb(217 178 94 / .08); border: 1px solid rgb(217 178 94 / .3); }
+[data-theme="noir"] .alert-line .i { color: var(--c-yellow); }
+[data-theme="noir"] .alert-line.over { background: rgb(224 122 110 / .08); border-color: rgb(224 122 110 / .35); }
+[data-theme="noir"] .alert-line.over .i { color: var(--c-red); }
+[data-theme="noir"] .grp-table th { color: var(--champagne); border-color: var(--line); }
+[data-theme="noir"] .grp-table td { border-color: var(--line); }
+[data-theme="noir"] .month-pick b { font-family: var(--font-head); color: var(--champagne); }
+
+/* ---------- מסך כניסה ---------- */
+[data-theme="noir"] .login, [data-theme="noir"] .auth { background: transparent; }
+[data-theme="noir"] .login h1, [data-theme="noir"] .auth h1 { font-family: var(--font-head); font-weight: 500; color: var(--champagne); }
+[data-theme="noir"] .alert-line b { font-weight: 600; color: var(--champagne); }

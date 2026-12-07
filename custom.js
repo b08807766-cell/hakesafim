@@ -66,6 +66,15 @@
       .sort((a, b) => daysTo(a.when) - daysTo(b.when))
       .slice(0, 4);
 
+    // התראה: קטגוריות שהגיעו ל-80% מהתקציב החודש (קודם מה שחרג)
+    const warn = d.expCats
+      .map(c => ({ c, used: d.spentBy[c.id] || 0, b: budgetOf(c) }))
+      .filter(x => x.b > 0 && x.used / x.b >= 0.8)
+      .sort((a, b) => b.used / b.b - a.used / a.b);
+    const warnHtml = warn.map(({ c, used, b }) => `<a class="alert-line ${used > b ? 'over' : 'warn'}" href="#/t/categories/${h.esc(c.id)}">${h.icon('chart')}<span><b>${h.esc(c.name)}:</b> ${used > b
+      ? `חרגתם מהתקציב ב-${h.money(used - b)}`
+      : used >= b ? 'הגעתם לתקרת התקציב החודש' : `הגעתם ל-${pct(used, b)}% מהתקציב, נשארו ${h.money(b - used)}`}</span></a>`).join('');
+
     const net = d.earned - d.spent;
     return `${h.top(h.settings.name || BLUEPRINT.name)}
       <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
@@ -77,6 +86,7 @@
         <p>הוצאתם ${h.money(d.spent) || '₪0'} מתוך ${h.money(d.budget) || '₪0'} · עוד ${daysLeft} ימים לסוף ${MONTHS[now.getMonth()]}</p>
       </section>
 
+      ${warnHtml}
       ${d.unsorted ? `<a class="alert-line" href="#/t/tx">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה</a>` : ''}
 
       <div class="quick">
