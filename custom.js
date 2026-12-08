@@ -113,6 +113,7 @@
         <p>הוצאתם ${h.money(d.spent) || h.money(0)} מתוך ${h.money(d.budget) || h.money(0)} · ${daysLeft > 1 ? `עוד ${daysLeft} ימים לסוף החודש` : daysLeft === 1 ? 'מחר אחרון בחודש' : 'היום אחרון בחודש'}${P.start() > 1 ? ` (מתחיל ב-${P.start()} לחודש)` : ''}</p>
       </section>
 
+      ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
       ${warnHtml}
       ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה · למיון מהיר</a>` : ''}
 
@@ -184,6 +185,7 @@
         <b>${monthLabel(key)}</b>
         <a class="btn btn--ghost btn--sm" href="#/x/budget?m=${shiftYm(key, 1)}">החודש הבא</a>
       </div>
+      <a class="sum-ready sum-ready--sm" href="#/x/summary?m=${key}">${h.icon('chart')}<span><b>סיכום החודש במבט אחד</b></span></a>
       ${groupTable('הכנסות', d.incCats, d.earnedBy)}
       ${EXP.map(g => groupTable(g, d.expCats.filter(c => c.group === g), d.spentBy)).join('')}
       <section class="card fin-card"><h3>סיכום חודשי</h3>
@@ -225,6 +227,73 @@
     }
     return row;
   };
+
+  // ---------- סיכום חודשי: מה היה בחודש שנגמר ----------
+  LazyApp.view('summary', (params, h) => {
+    const cur = thisYm();
+    const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : shiftYm(cur, -1);
+    const d = monthData(h, key);
+    const prev = monthData(h, shiftYm(key, -1));
+    const net = d.earned - d.spent;
+    const m0 = v => h.money(v) || h.money(0);
+    const byCat = d.expCats.map(c => ({ c, used: d.spentBy[c.id] || 0, b: budgetOf(c), was: prev.spentBy[c.id] || 0 })).filter(x => x.used > 0);
+    const over = byCat.filter(x => x.b > 0 && x.used > x.b).sort((a, b) => (b.used - b.b) - (a.used - a.b));
+    const good = byCat.filter(x => x.b > 0 && x.used <= x.b * 0.8 && ['צריכה שוטפת', 'הוצאות משתנות'].includes(x.c.group)).sort((a, b) => (b.b - b.used) - (a.b - a.used)).slice(0, 3);
+    const top = [...byCat].sort((a, b) => b.used - a.used).slice(0, 6);
+    const maxUsed = top.length ? top[0].used : 1;
+    const big = d.tx.filter(r => r.kind !== 'הכנסה').sort((a, b) => num(b.amount) - num(a.amount)).slice(0, 5);
+    const catName = id => ((d.cats.find(c => c.id === id) || {}).name || 'בלי קטגוריה');
+    const diff = prev.spent > 0 ? Math.round(((d.spent - prev.spent) / prev.spent) * 100) : null;
+    const cmp = diff === null ? '' : diff === 0 ? 'הוצאתם בדיוק כמו בחודש הקודם' : diff > 0
+      ? `הוצאתם <b class="over">${diff}% יותר</b> מבחודש הקודם (${m0(prev.spent)})`
+      : `הוצאתם <b class="plus">${-diff}% פחות</b> מבחודש הקודם (${m0(prev.spent)})`;
+    const budgetLeft = d.budget - d.spent;
+    const isCur = key === cur;
+    const date = r => String(r.date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+    return `${h.top('סיכום חודשי', monthLabel(key), '#/')}
+      <div class="month-pick">
+        <a class="btn btn--ghost btn--sm" href="#/x/summary?m=${shiftYm(key, -1)}">החודש הקודם</a>
+        <b>${monthLabel(key)}</b>
+        ${isCur ? '<span></span>' : `<a class="btn btn--ghost btn--sm" href="#/x/summary?m=${shiftYm(key, 1)}">החודש הבא</a>`}
+      </div>
+      ${isCur ? `<p class="sum-note">החודש הזה עוד לא נגמר. הסיכום מתעדכן כל יום.</p>` : ''}
+      <section class="fin-hero" aria-label="שורה תחתונה">
+        <small>${net >= 0 ? 'סיימתם את החודש בפלוס' : 'סיימתם את החודש במינוס'}</small>
+        <b><span class="ltr">${m0(Math.abs(net))}</span></b>
+        <p>נכנס ${m0(d.earned)} · יצא ${m0(d.spent)}</p>
+      </section>
+
+      <section class="card fin-card"><h3>מול התקציב</h3>
+        <div class="io">
+          <div class="in"><small>התקציב</small><b class="ltr">${m0(d.budget)}</b></div>
+          <div class="out"><small>הוצאתם</small><b class="ltr">${m0(d.spent)}</b></div>
+          <div class="net ${budgetLeft < 0 ? 'minus' : 'plus'}"><small>${budgetLeft < 0 ? 'מעל התקציב' : 'חסכתם מהתקציב'}</small><b class="ltr">${m0(Math.abs(budgetLeft))}</b></div>
+        </div>
+        ${cmp ? `<p class="sum-cmp">${cmp}</p>` : ''}
+      </section>
+
+      ${over.length ? `<section class="card fin-card"><h3>איפה חרגתם (${over.length})</h3>
+        ${over.map(x => `<a class="budget-row" href="#/t/categories/${h.esc(x.c.id)}?m=${key}"><div class="top-line"><b>${h.esc(x.c.name)}</b><span class="over">חריגה של ${h.money(x.used - x.b)}</span></div>${bar(x.used, x.b)}</a>`).join('')}
+      </section>` : d.budget > 0 && d.spent > 0 ? `<section class="card fin-card sum-good"><h3>${h.icon('check')}לא חרגתם באף קטגוריה</h3><p>כל הכבוד. כל הקטגוריות נשארו בתוך התקציב.</p></section>` : ''}
+
+      ${good.length ? `<section class="card fin-card"><h3>איפה הצלחתם לחסוך</h3>
+        ${good.map(x => `<a class="budget-row" href="#/t/categories/${h.esc(x.c.id)}?m=${key}"><div class="top-line"><b>${h.esc(x.c.name)}</b><span class="plus">נשארו ${h.money(x.b - x.used)}</span></div>${bar(x.used, x.b)}</a>`).join('')}
+      </section>` : ''}
+
+      <section class="card fin-card"><h3>על מה הלך הכי הרבה כסף</h3>
+        ${top.length ? top.map(x => `<a class="sum-cat" href="#/t/categories/${h.esc(x.c.id)}?m=${key}">
+          <span class="sum-cat__name">${h.esc(x.c.name)}</span>
+          <span class="sum-cat__bar"><i style="width:${Math.max(4, Math.round(x.used / maxUsed * 100))}%"></i></span>
+          <b class="ltr">${h.money(x.used)}</b></a>`).join('') : '<div class="empty">אין הוצאות בחודש הזה</div>'}
+      </section>
+
+      ${big.length ? `<section class="card fin-card"><h3>ההוצאות הכי גדולות</h3>
+        ${big.map(r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${date(r)} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${h.money(r.amount)}</b></a>`).join('')}
+      </section>` : ''}
+
+      ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted === 1 ? 'תנועה אחת' : d.unsorted + ' תנועות'} בלי קטגוריה בחודש הזה · למיון מהיר, כדי שהסיכום יהיה מדויק</a>` : ''}
+      <div class="btn-row"><a class="btn btn--ghost" href="#/x/budget?m=${key}">${h.icon('chart')}לטבלת התקציב המלאה</a></div>`;
+  });
 })();
 
 // ---------- המשפחה, הבוט והבנק (בראש מסך ההגדרות) ----------

@@ -542,3 +542,26 @@ label.chip-btn { cursor: pointer; }
 .cat-hero { padding: 20px !important; }
 .cat-list { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
 [data-theme="mint-finance"] body { font-family: 'Rubik', 'Heebo', system-ui, sans-serif; }
+
+/* סיכום חודשי */
+.sum-note { margin-top: 10px; font-size: 14.5px; color: var(--muted); text-align: center; }
+.sum-cmp { margin-top: 12px; font-size: 15px; }
+.sum-cmp .over, .budget-row .over { color: var(--c-red); }
+.sum-cmp .plus, .budget-row .plus { color: var(--c-green, #12805c); }
+.sum-good p { font-size: 15px; color: var(--muted); }
+.sum-good h3 { display: flex; align-items: center; gap: 8px; }
+.sum-cat { display: grid; grid-template-columns: 7.5em 1fr auto; align-items: center; gap: 10px; padding: 9px 0; color: inherit; text-decoration: none; font-size: 15px; }
+.sum-cat__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sum-cat__bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.sum-cat__bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.sum-tx { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.sum-tx:last-child { border-bottom: 0; }
+.sum-tx span { display: grid; min-width: 0; }
+.sum-tx span b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sum-tx small { font-size: 13.5px; color: var(--muted); }
+.sum-ready { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--surface, #fff); border: 1.5px solid var(--accent); color: inherit; text-decoration: none; box-shadow: var(--shadow); }
+.sum-ready .i { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.sum-ready span { display: grid; }
+.sum-ready b { font-size: 16px; }
+.sum-ready small { font-size: 14px; color: var(--muted); }
+.sum-ready--sm { margin: 12px 0 4px; padding: 11px 14px; box-shadow: none; }
