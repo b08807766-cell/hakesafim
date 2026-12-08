@@ -500,3 +500,24 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .txr__amt { flex: none; font-size: 17px; font-weight: 700; color: var(--text); }
 .txr.inc .txr__amt { color: var(--c-green); }
 .txlist { padding-bottom: 90px; }
+
+/* מיון מהיר */
+.sort { padding: 8px 16px 110px; display: grid; gap: 14px; }
+.sort__note { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--c-green, #2f9e5b); font-size: 15px; }
+.sort__note svg { width: 18px; height: 18px; flex: none; }
+.sort__card { background: var(--surface, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 18px; padding: 18px; }
+.sort__card small { color: var(--muted, #6b7280); font-size: 14px; }
+.sort__card.inc small { color: var(--c-green, #2f9e5b); }
+.sort__card h2 { margin: 6px 0 10px; font-size: 26px; line-height: 1.2; }
+.sort__card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sort__card li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted, #6b7280); border-top: 1px solid var(--line, #eee); padding-top: 6px; }
+.sort__card li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sort__card li span:last-child { flex: none; }
+.sort__q { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
+.sort__grp h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted, #6b7280); font-weight: 500; }
+.sort__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sort__chips .chip-btn { min-height: 44px; font-size: 16px; padding: 8px 14px; }
+.sort__chips .chip-btn.on { opacity: .6; }
+.sort__add { justify-self: start; }
+.sort__new { display: grid; gap: 10px; background: var(--surface, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 14px; }
+.sort__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

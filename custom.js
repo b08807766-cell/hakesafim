@@ -87,7 +87,7 @@
       </section>
 
       ${warnHtml}
-      ${d.unsorted ? `<a class="alert-line" href="#/t/tx">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה</a>` : ''}
+      ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה · למיון מהיר</a>` : ''}
 
       <div class="quick">
         <a class="chip-btn" href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}">${h.icon('plus')}הוצאה</a>
@@ -321,6 +321,7 @@
     }).join('');
     const nInc = all.filter(r => r.kind === 'הכנסה').length;
     return `${h.top('תנועות', `${all.length} תנועות`)}
+      ${all.some(r => !r.category) ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${all.filter(r => !r.category).length} תנועות מחכות לקטגוריה · למיון מהיר</a>` : ''}
       <div class="search">${h.icon('search')}<input type="search" data-tx-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
       <div class="chips tx-chips">
         <button class="chip-btn ${ui.f === '' ? 'on' : ''}" data-tx-f="">הכל <em>${all.length}</em></button>
@@ -353,4 +354,150 @@
     apply();
   });
   new MutationObserver(() => { if (document.querySelector('[data-txlist]') && (ui.f || ui.q)) apply(); }).observe(document.getElementById('app') || document.body, { childList: true });
+})();
+
+// ---------- מיון מהיר: כל החנויות שמחכות לקטגוריה, חנות אחרי חנות, בלחיצה אחת ----------
+// לוחצים על קטגוריה: כל התנועות של החנות מקבלות אותה, והחנות נוספת למילים של הקטגוריה,
+// כך שמעכשיו כל קנייה שם (גם מהבנק והכרטיסים כל בוקר) תסווג לבד.
+(function () {
+  'use strict';
+  const h = LazyApp.helpers;
+  const esc = h.esc;
+  const EXP = ['הוצאות קבועות', 'הוצאות משתנות', 'צריכה שוטפת', 'מעשרות וצדקה'];
+  const words = c => String(c.keywords || '').split(/[,،\n]/).map(w => w.trim()).filter(Boolean);
+  const guess = (desc, cats) => { let best = null, len = 0; for (const c of cats) for (const w of words(c)) if (w.length > len && String(desc || '').includes(w)) { best = c; len = w.length; } return best; };
+  const poolFor = (kind, cats) => cats.filter(c => (kind === 'הכנסה') === (c.group === 'הכנסות'));
+  const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
+
+  // שם החנות מתוך התיאור: בלי מספרים, תאריכים וסימנים. העברות כלליות ("זיכוי", "העברה") נשארות בשם המלא.
+  const GENERIC = /^(זיכוי|העברה|העברת|חיוב|תשלום|משיכה|הפקדה|הוראת|הו"ק|ביט|פייבוקס|paybox|bit)/i;
+  function keyOf(desc) {
+    const clean = String(desc || '').replace(/\(.*?\)/g, ' ').replace(/[0-9]+/g, ' ').replace(/["'״׳*#\-–_/\\.,:]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const w = clean.split(' ').filter(Boolean);
+    if (!w.length) return '';
+    return (GENERIC.test(clean) ? w.slice(0, 5) : w.slice(0, 2)).join(' ');
+  }
+
+  // מילים נפוצות לזיהוי אוטומטי (נוספות פעם אחת לקטגוריות הקיימות, לפי השם)
+  const SEED = {
+    'קניות מרוכזות - סופר': 'שופרסל, רמי לוי, אושר עד, יוחננוף, ויקטורי, מחסני השוק, חצי חינם, יש חסד, יש בשכונה, טיב טעם, מגה, קרפור, נתיב החסד, ברכל, סטופ מרקט, מינימרקט, מכולת, פרש מרקט, שוק העיר, קשת טעמים, זול ובגדול, אושר',
+    'אוכל בחוץ': 'פיצה, מסעדה, קפה, בורגר, שווארמה, פלאפל, מאפה, בייגל, ארומה, גרג, לנדוור, וולט, WOLT, תן ביס, סושי, גלידה, מקדונלד, דומינו',
+    'רכישות קטנות': 'סופר פארם, גוד פארם, ניו פארם, הום סנטר, איקאה, מקס סטוק, ACE, אייס, עליאקספרס, ALIEXPRESS, AMAZON, אמזון, שיין, SHEIN, טמו, TEMU, ירוקה, כלי בית',
+    'ביגוד והנעלה': 'H&M, זארה, ZARA, קסטרו, FOX, פוקס, גולף, רנואר, טרמינל, נעלי, אופנה, הלבשה, שילב, מגה ספורט, אדידס, נייקי, כיתן',
+    'תקשורת נייד': 'הוט מובייל, רמי לוי תקשורת, וי קום, WE4G, 012',
+    'תקשורת מחשבים': 'פרטנר תקשורת, סלקום טי וי',
+    'מים': 'תאגיד, מי אביבים, מי שבע, הגיחון, מי רעננה, מי ברק',
+    'מזומן ללא מעקב': 'משיכת מזומן, משיכה מכספומט, כספומט, משיכה ממכשיר',
+    'קצבת ילדים': 'קצבת ילדים, ביטוח לאומי',
+    'סיוע בשכר דירה': 'משרד הבינוי',
+    'ישיבה': 'אהלי תפארת משה',
+    'כולל': 'מוסדות קרלין',
+    'משכורת אשתי': 'פרח לצמוח'
+  };
+  async function seedOnce() {
+    if (h.settings.kwV1 || h.role !== 'owner') return;
+    for (const c of h.rows.categories || []) {
+      const add = SEED[c.name];
+      if (!add) continue;
+      const have = words(c);
+      const extra = add.split(',').map(s => s.trim()).filter(w => w && !have.includes(w));
+      if (extra.length) await h.save('categories', { ...c, keywords: [...have, ...extra].join(', ') });
+    }
+    await LazyApp.saveSettings({ kwV1: 1 });
+  }
+
+  // תנועות בלי קטגוריה שאפשר לזהות לפי המילים: מסווגים לבד
+  async function autoSort() {
+    const cats = h.rows.categories || [];
+    const todo = (h.rows.tx || []).filter(r => !r.category).map(r => ({ r, c: guess(r.desc, poolFor(r.kind, cats)) })).filter(x => x.c);
+    for (let i = 0; i < todo.length; i += 10) await Promise.all(todo.slice(i, i + 10).map(x => h.save('tx', { ...x.r, category: x.c.id })));
+    return todo.length;
+  }
+
+  const st = { skipped: new Set(), adding: false, busy: false, ready: false, auto: 0 };
+  function groups() {
+    const map = new Map();
+    for (const r of h.rows.tx || []) {
+      if (r.category) continue;
+      const k = keyOf(r.desc);
+      const id = r.kind + '|' + k;
+      if (!map.has(id)) map.set(id, { id, key: k, kind: r.kind, rows: [], sum: 0, sample: r.desc });
+      const g = map.get(id); g.rows.push(r); g.sum += +r.amount || 0;
+    }
+    return [...map.values()].sort((a, b) => b.rows.length - a.rows.length || b.sum - a.sum);
+  }
+
+  LazyApp.view('sort', () => {
+    if (!st.ready) {
+      st.ready = true; st.busy = true;
+      (async () => { try { await seedOnce(); st.auto = await autoSort(); } catch (e) { h.toast('לא הצלחנו לשמור. בדקו את החיבור לאינטרנט'); } st.busy = false; h.render(); })();
+    }
+    const all = groups();
+    const list = all.filter(g => !st.skipped.has(g.id));
+    const left = all.reduce((a, g) => a + g.rows.length, 0);
+    const top = h.top('מיון מהיר', left ? (left === 1 ? 'תנועה אחת מחכה לקטגוריה' : `${left} תנועות מחכות לקטגוריה`) : 'הכל מסודר', '#/t/tx');
+    if (st.busy) return `${top}<div class="sort"><div class="empty"><b>מסדר לבד את מה שאפשר...</b>עוד רגע מתחילים.</div></div>`;
+    const autoNote = st.auto ? `<p class="sort__note">${h.icon('check')}${st.auto} תנועות סודרו לבד לפי שם החנות.</p>` : '';
+    if (!list.length) {
+      return `${top}<div class="sort">${autoNote}<div class="empty"><b>${left ? 'דילגת על כל השאר' : 'כל התנועות מסודרות'}</b>${left ? 'אפשר לחזור אליהן מתי שרוצים.' : 'מעכשיו קניות חדשות יסודרו לבד לפי מה שבחרת.'}</div>
+        ${left ? '<button class="btn btn--ghost" data-sort-reset>לחזור לתנועות שדילגתי עליהן</button>' : ''}<a class="btn btn--primary" href="#/">למסך הבית</a></div>`;
+    }
+    const g = list[0];
+    const cats = poolFor(g.kind, h.rows.categories || []);
+    const inc = g.kind === 'הכנסה';
+    const byGroup = (inc ? ['הכנסות'] : EXP).map(name => ({ name, items: cats.filter(c => c.group === name) })).filter(x => x.items.length);
+    const recent = [...g.rows].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
+    return `${top}<div class="sort">${autoNote}
+      <div class="sort__card ${inc ? 'inc' : 'exp'}">
+        <small>${inc ? 'הכנסה' : 'הוצאה'} · ${g.rows.length === 1 ? 'תנועה אחת' : g.rows.length + ' תנועות'} · ${inc ? '+' : '−'}${fmt(g.sum)}</small>
+        <h2>${esc(g.key || g.sample)}</h2>
+        <ul>${recent.map(r => `<li><span>${esc(r.desc)}</span><span class="ltr">${esc(String(r.date || '').split('-').reverse().join('/'))} · ${fmt(+r.amount || 0)}</span></li>`).join('')}</ul>
+      </div>
+      <p class="sort__q">לאיזו קטגוריה ${g.rows.length === 1 ? 'זה שייך' : 'הן שייכות'}?</p>
+      ${byGroup.map(x => `<div class="sort__grp"><h3>${esc(x.name)}</h3><div class="sort__chips">${x.items.map(c => `<button class="chip-btn" data-sort-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></div>`).join('')}
+      ${st.adding ? `<form class="sort__new" data-sort-new>
+          <div class="f"><label for="sn-name">שם הקטגוריה החדשה</label><input id="sn-name" required placeholder="${inc ? 'למשל: מתנות' : 'למשל: רכב ודלק'}"></div>
+          ${inc ? '' : `<div class="f"><label for="sn-grp">קבוצה</label><select id="sn-grp">${EXP.map(x => `<option${x === 'צריכה שוטפת' ? ' selected' : ''}>${x}</option>`).join('')}</select></div>`}
+          <button class="btn btn--primary" type="submit">יצירה ושיוך</button>
+        </form>` : `<button class="btn btn--ghost sort__add" data-sort-add>${h.icon('plus')}קטגוריה חדשה</button>`}
+      <div class="sort__foot"><button class="btn btn--ghost" data-sort-skip>דלג, אחליט אחר כך</button><span class="muted">נשארו ${list.length} חנויות</span></div>
+    </div>`;
+  });
+
+  async function assign(c) {
+    const g = groups().find(x => !st.skipped.has(x.id));
+    if (!g || st.saving) return;
+    st.saving = true;
+    try {
+      const key = g.key;
+      // העברה כללית ("העברה בביט") לא נלמדת, כי כל פעם היא למשהו אחר
+      const learn = key && key.length >= 2 && (!GENERIC.test(key) || key.split(' ').length >= 3);
+      if (learn && guess(g.sample, [c]) !== c) await h.save('categories', { ...c, keywords: [...words(c), key].join(', ') });
+      for (let i = 0; i < g.rows.length; i += 10) await Promise.all(g.rows.slice(i, i + 10).map(r => h.save('tx', { ...r, category: c.id })));
+      const more = await autoSort();
+      h.toast(`${g.rows.length + more} תנועות סודרו ל${c.name}`);
+    } catch (e) { h.toast('לא הצלחנו לשמור. בדקו את החיבור לאינטרנט'); }
+    st.saving = false; st.adding = false;
+    h.render();
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-sort-cat],[data-sort-skip],[data-sort-add],[data-sort-reset]');
+    if (!b) return;
+    if (b.dataset.sortCat) { const c = (h.rows.categories || []).find(x => x.id === b.dataset.sortCat); if (c) { b.classList.add('on'); assign(c); } return; }
+    if (b.hasAttribute('data-sort-skip')) { const g = groups().find(x => !st.skipped.has(x.id)); if (g) st.skipped.add(g.id); st.adding = false; h.render(); return; }
+    if (b.hasAttribute('data-sort-add')) { st.adding = true; h.render(); setTimeout(() => document.getElementById('sn-name')?.focus(), 50); return; }
+    if (b.hasAttribute('data-sort-reset')) { st.skipped.clear(); h.render(); }
+  });
+  document.addEventListener('submit', async e => {
+    if (!e.target.matches('[data-sort-new]')) return;
+    e.preventDefault();
+    const g = groups().find(x => !st.skipped.has(x.id));
+    const name = document.getElementById('sn-name').value.trim();
+    if (!g || !name) return;
+    const group = g.kind === 'הכנסה' ? 'הכנסות' : (document.getElementById('sn-grp')?.value || 'צריכה שוטפת');
+    const exist = (h.rows.categories || []).find(c => c.name === name && c.group === group);
+    const c = exist || await h.save('categories', { name, group });
+    assign(c);
+  });
 })();

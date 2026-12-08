@@ -171,3 +171,11 @@
 [data-theme="noir"] .txr.inc .txr__amt { color: var(--c-green); }
 [data-theme="noir"] .txr.exp .txr__ic { color: var(--gold); border: 1px solid var(--gold-soft); background: transparent; }
 [data-theme="noir"] .txr.inc .txr__ic { border: 1px solid rgb(123 196 154 / .35); }
+
+/* מיון מהיר */
+[data-theme="noir"] .sort__card { background: linear-gradient(180deg, #17161a, #121214); border-color: rgba(201,164,92,.35); }
+[data-theme="noir"] .sort__card h2 { color: var(--champagne); font-family: var(--font-head); font-weight: 500; }
+[data-theme="noir"] .sort__card li { border-color: rgba(255,255,255,.06); }
+[data-theme="noir"] .sort__grp h3 { color: var(--gold); }
+[data-theme="noir"] .sort__new { background: #141417; border-color: rgba(201,164,92,.25); }
+[data-theme="noir"] .sort__note { color: #8fd3a5; }
