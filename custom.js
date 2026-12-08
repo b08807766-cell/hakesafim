@@ -315,10 +315,11 @@
           <button class="btn btn--primary" type="submit">הוספה</button>
         </form>` : `<p class="demo-note">אחרי החיבור לענן מוסיפים כאן את המייל של אשתך, ושניכם רואים את אותם נתונים מכל טלפון.</p>`}
       </section>
-      <section class="card set"><h3>הבוט בוואטסאפ</h3>
-        <p class="muted">הבוט עונה רק למספרים שכאן. כל מספר אחר נחסם.</p>
-        <div class="f"><label for="wa1">המספר שלך</label><input id="wa1" data-wa="0" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[0]))}" placeholder="050-0000000"></div>
-        <div class="f"><label for="wa2">המספר של אשתך</label><input id="wa2" data-wa="1" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[1]))}" placeholder="050-0000000"></div>
+      <section class="card set"><h3>הקו הטלפוני</h3>
+        <p class="muted">מתקשרים לקו מכל טלפון, גם כשר, ומקישים הוצאה או הכנסה. הקו עונה רק למספרים שכאן.${h.settings.phone_line ? ` מספר הקו: <b dir="ltr">${esc(h.settings.phone_line)}</b>` : ''}</p>
+        <div class="f"><label for="wa1">הטלפון שלך (אפשר את הכשר)</label><input id="wa1" data-wa="0" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[0]))}" placeholder="050-0000000"></div>
+        <div class="f"><label for="wa2">הטלפון של אשתך</label><input id="wa2" data-wa="1" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[1]))}" placeholder="050-0000000"></div>
+        <div class="f"><label for="wa3">טלפון נוסף שלך</label><input id="wa3" data-wa="2" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[2]))}" placeholder="050-0000000"></div>
       </section>
       <section class="card set"><h3>תחילת החודש</h3>
         <p class="muted">מאיזה יום בחודש סופרים את התקציב (למשל לפי יום המשכורת). מסך הבית, התקציב, ההתראות והתנועות יתחלקו לפי היום הזה.</p>
