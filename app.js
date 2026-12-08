@@ -767,6 +767,11 @@
       }
     }
     if (BP.roleViews && BP.roleViews[role]) BP.roleViews[role](BP, DB);
+    // מעבר חד פעמי לעיצוב שחור וזהב שנבחר (העיצוב הקודם נשמר בהגדרות מההתחלה)
+    if (!DB.settings.noirV1) {
+      Object.assign(DB.settings, { theme: 'noir', accent: '', noirV1: 1 });
+      if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
+    }
   }
 
   // ---------- הפעלה ----------
