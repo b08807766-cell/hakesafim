@@ -1,4 +1,31 @@
 // הכספים שלנו: מסך הבית, מסך התקציב החודשי, וסיווג אוטומטי של תנועות.
+// ---------- "חודש" לפי יום ההתחלה שנבחר בהגדרות (למשל מה-10 עד ה-9) ----------
+(function () {
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const pad = n => String(n).padStart(2, '0');
+  const start = () => Math.min(28, Math.max(1, +(LazyApp.helpers.settings || {}).month_start || 1));
+  const shift = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  // מפתח החודש של תאריך: אם היום בחודש לפני יום ההתחלה, הוא שייך לחודש הקודם
+  const key = v => {
+    const s = typeof v === 'string' ? v.slice(0, 10) : (v instanceof Date ? v.toLocaleDateString('sv-SE') : '');
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s) || /^(\d{4})-(\d{2})-(\d{2})/.exec(new Date(v || 0).toLocaleDateString('sv-SE'));
+    if (!m) return '';
+    const k = `${m[1]}-${m[2]}`;
+    return +m[3] < start() ? shift(k, -1) : k;
+  };
+  const range = k => { const [y, m] = k.split('-').map(Number); const S = start(); return { from: new Date(y, m - 1, S), to: new Date(y, m, S - 1) }; };
+  const label = k => {
+    if (!k) return '';
+    const [y, m] = k.split('-').map(Number);
+    if (start() === 1) return `${MONTHS[m - 1]} ${y}`;
+    const r = range(k);
+    return `${r.from.getDate()} ב${MONTHS[r.from.getMonth()]} – ${r.to.getDate()} ב${MONTHS[r.to.getMonth()]}`;
+  };
+  const now = () => key(new Date());
+  const daysLeft = () => { const r = range(now()); const t = new Date(new Date().toDateString()); return Math.round((r.to - t) / 864e5); };
+  LazyApp.period = { start, key, shift, label, now, range, daysLeft };
+})();
+
 (function () {
   'use strict';
   const EXP = ['הוצאות קבועות', 'הוצאות משתנות', 'צריכה שוטפת', 'מעשרות וצדקה'];
@@ -6,15 +33,16 @@
   const num = v => +v || 0;
   const budgetOf = c => num(c.target) || num(c.now);
   const ym = d => { const x = new Date(d); return isNaN(x) ? '' : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
-  const thisYm = () => ym(new Date());
-  const monthLabel = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
-  const shiftYm = (k, n) => { const [y, m] = k.split('-').map(Number); return ym(new Date(y, m - 1 + n, 1)); };
+  const P = LazyApp.period;
+  const thisYm = () => P.now();
+  const monthLabel = k => P.label(k);
+  const shiftYm = (k, n) => P.shift(k, n);
   const daysTo = iso => Math.round((new Date(String(iso).slice(0, 10) + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
   function monthData(h, key) {
     const cats = h.rows.categories || [];
-    const tx = (h.rows.tx || []).filter(r => ym(r.date || r.created_at) === key);
+    const tx = (h.rows.tx || []).filter(r => P.key(r.date || r.created_at) === key);
     const spentBy = {};
     let spent = 0, earned = 0, unsorted = 0;
     for (const r of tx) {
@@ -46,8 +74,7 @@
     const key = thisYm();
     const d = monthData(h, key);
     const now = new Date();
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const daysLeft = lastDay - now.getDate();
+    const daysLeft = P.daysLeft();
     const left = d.budget - d.spent;
     const hour = now.getHours();
     const hello = hour < 12 ? 'בוקר טוב' : hour < 17 ? 'צהריים טובים' : 'ערב טוב';
@@ -83,7 +110,7 @@
         <small>${left >= 0 ? 'נשאר להוציא החודש' : 'חרגנו מהתקציב החודש ב'}</small>
         <b><span class="ltr">${h.money(Math.abs(left)) || h.money(0)}</span></b>
         ${bar(d.spent, d.budget)}
-        <p>הוצאתם ${h.money(d.spent) || h.money(0)} מתוך ${h.money(d.budget) || h.money(0)} · עוד ${daysLeft} ימים לסוף ${MONTHS[now.getMonth()]}</p>
+        <p>הוצאתם ${h.money(d.spent) || h.money(0)} מתוך ${h.money(d.budget) || h.money(0)} · ${daysLeft > 1 ? `עוד ${daysLeft} ימים לסוף החודש` : daysLeft === 1 ? 'מחר אחרון בחודש' : 'היום אחרון בחודש'}${P.start() > 1 ? ` (מתחיל ב-${P.start()} לחודש)` : ''}</p>
       </section>
 
       ${warnHtml}
@@ -224,6 +251,10 @@
         <div class="f"><label for="wa1">המספר שלך</label><input id="wa1" data-wa="0" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[0]))}" placeholder="050-0000000"></div>
         <div class="f"><label for="wa2">המספר של אשתך</label><input id="wa2" data-wa="1" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[1]))}" placeholder="050-0000000"></div>
       </section>
+      <section class="card set"><h3>תחילת החודש</h3>
+        <p class="muted">מאיזה יום בחודש סופרים את התקציב (למשל לפי יום המשכורת). מסך הבית, התקציב, ההתראות והתנועות יתחלקו לפי היום הזה.</p>
+        <div class="f"><label for="mstart">החודש מתחיל ב-</label><select id="mstart" data-mstart>${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${d === (+h.settings.month_start || 1) ? ' selected' : ''}>${d} לחודש${d === 1 ? ' (רגיל)' : ''}</option>`).join('')}</select></div>
+      </section>
       <section class="card set"><h3>חיבור לבנק ולאשראי</h3>
         <p class="muted">${sync ? `עודכן לאחרונה ${esc(h.relDay(sync))} בשעה ${esc(new Date(sync).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }))}.` : 'עוד לא חובר. החיבור רץ מהמחשב שלך, והסיסמה של הבנק לא יוצאת ממנו.'}</p>
       </section>`;
@@ -260,6 +291,8 @@
     loadTeam();
   });
   document.addEventListener('change', async e => {
+    const ms = e.target.closest('[data-mstart]');
+    if (ms) { await LazyApp.saveSettings({ month_start: +ms.value || 1, alerted: null }); h.toast(`נשמר. החודש מתחיל עכשיו ב-${ms.value} לחודש`); return; }
     const w = e.target.closest('[data-wa]');
     if (!w) return;
     const v = intl(w.value);
@@ -294,7 +327,7 @@
     const all = [...(h.rows.tx || [])].sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
     const months = [];
     for (const r of all) {
-      const mk = dateOf(r).slice(0, 7) || '—';
+      const mk = LazyApp.period.key(dateOf(r)) || '—';
       let m = months[months.length - 1];
       if (!m || m.key !== mk) months.push(m = { key: mk, inc: 0, exp: 0, days: [] });
       const inc = r.kind === 'הכנסה';
@@ -315,7 +348,7 @@
     const body = months.map(m => {
       const [y, mm] = m.key.split('-');
       return `<section class="txm" data-m>
-        <header class="txm__head"><h2>${MONTHS[+mm - 1] || ''} ${y || ''}</h2>
+        <header class="txm__head"><h2>${m.key === '—' ? '' : h.esc(LazyApp.period.label(m.key))}</h2>
           <div class="txm__sum"><span class="inc ltr">+${fmt(m.inc)}</span><span class="exp ltr">−${fmt(m.exp)}</span></div></header>
         ${m.days.map(d => `<div class="txd" data-d><div class="txd__head">${h.esc(dayLabel(d.key))}</div>${d.rows.map(row).join('')}</div>`).join('')}
       </section>`;
@@ -550,10 +583,10 @@
   'use strict';
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const num = v => +v || 0;
-  const ymOf = r => String(r.date || r.created_at || '').slice(0, 7);
-  const now = () => new Date().toLocaleDateString('sv-SE').slice(0, 7);
-  const label = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
-  const shift = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const ymOf = r => LazyApp.period.key(r.date || r.created_at);
+  const now = () => LazyApp.period.now();
+  const label = k => LazyApp.period.label(k);
+  const shift = (k, n) => LazyApp.period.shift(k, n);
   const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
 
   LazyApp.view('detail:categories', (id, params, h) => {
@@ -563,6 +596,7 @@
     const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : now();
     const all = (h.rows.tx || []).filter(r => r.category === c.id);
     const rows = all.filter(r => ymOf(r) === key).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const txRow = r => `<a class="txr exp" href="#/t/tx/${h.esc(r.id)}"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>`;
     const used = rows.reduce((a, r) => a + num(r.amount), 0);
     const b = num(c.target) || num(c.now);
     const p = b > 0 ? Math.round((used / b) * 100) : 0;
@@ -581,13 +615,13 @@
         ${isNow ? '<span></span>' : `<a class="btn btn--ghost btn--sm" href="#/t/categories/${h.esc(c.id)}?m=${shift(key, 1)}">החודש הבא</a>`}
       </div>
       <section class="card cat-hero">
-        <small>${inc ? 'נכנס' : 'הוצאתם'} ב${label(key)}</small>
+        <small>${inc ? 'נכנס' : 'הוצאתם'} · ${label(key)}</small>
         <b class="ltr">${fmt(used)}</b>
         ${b ? `<div class="bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>
         <p class="muted">${p}% מהתקציב החודשי (${fmt(b)})</p>${state}` : '<p class="muted">לא הוגדר תקציב חודשי לקטגוריה הזו</p>'}
       </section>
-      <section class="section"><div class="section__head"><h2>התנועות ב${label(key)} (${rows.length})</h2></div>
-        <div class="list">${rows.length ? rows.map(r => h.itemHtml(h.table('tx'), r)).join('') : '<div class="empty">אין תנועות בחודש הזה</div>'}</div></section>
+      <section class="section"><div class="section__head"><h2>התנועות בחודש הזה (${rows.length})</h2></div>
+        ${rows.length ? `<div class="txd cat-list">${rows.map(txRow).join('')}</div>` : '<div class="empty">אין תנועות בחודש הזה</div>'}</section>
       ${hist.length > 1 ? `<section class="card fin-card"><h3>חודשים אחרונים</h3><table class="grp-table"><tbody>${hist.map(k => `<tr${k === key ? ' class="sum"' : ''}><td><a href="#/t/categories/${h.esc(c.id)}?m=${k}">${label(k)}</a></td><td class="n" style="${b && byMonth[k] > b && !inc ? 'color:var(--c-red);font-weight:800' : ''}">${fmt(byMonth[k])}</td></tr>`).join('')}</tbody></table></section>` : ''}
       <div class="btn-row"><a class="btn btn--ghost" href="#/t/categories/${h.esc(c.id)}/edit">${h.icon('edit')}עריכת הקטגוריה והתקציב</a></div>`;
   });

@@ -539,3 +539,5 @@ label.chip-btn { cursor: pointer; }
 .cat-hero > b { font-size: 40px; line-height: 1.1; }
 .cat-state { margin: 0; font-weight: 700; color: var(--c-green, #2f9e5b); }
 .cat-state.over { color: var(--c-red, #d14343); }
+.cat-hero { padding: 20px !important; }
+.cat-list { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }

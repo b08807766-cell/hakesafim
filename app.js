@@ -205,9 +205,10 @@
 
   // ---------- ערכת נושא ----------
   function applyTheme() {
-    const theme = Q.get('theme') || DB.settings.theme || BP.style || 'clean-pro';
+    // עיצוב שמור נלקח רק אם נבחר בבורר החדש (themeV2), אחרת העיצוב שנבחר למערכת: שחור וזהב
+    const theme = Q.get('theme') || (DB.settings.themeV2 ? DB.settings.theme : '') || BP.style || 'clean-pro';
     document.documentElement.dataset.theme = THEMES[theme] ? theme : 'clean-pro';
-    const accent = DB.settings.accent || BP.styleAccents?.[theme] || BP.brand?.accent;
+    const accent = (DB.settings.themeV2 ? DB.settings.accent : '') || BP.styleAccents?.[theme] || BP.brand?.accent;
     const st = document.documentElement.style;
     if (accent) { st.setProperty('--accent', accent); st.setProperty('--on-accent', onColor(accent)); }
     else { st.removeProperty('--accent'); st.removeProperty('--on-accent'); }
@@ -600,7 +601,7 @@
       } catch (err) { toast(err.message || 'המחיקה נכשלה'); }
       return;
     }
-    if (d.themePick) { await api.saveSettings({ theme: d.themePick }); applyTheme(); render(); return; }
+    if (d.themePick) { await api.saveSettings({ theme: d.themePick, themeV2: 1 }); applyTheme(); render(); return; }
     if (el.hasAttribute('data-accent-reset')) { await api.saveSettings({ accent: '' }); applyTheme(); render(); return; }
     if (d.export) { exportCsv(T(d.export)); return; }
     if (el.hasAttribute('data-clear-samples')) {
@@ -623,7 +624,7 @@
     const s = e.target.closest('[data-setting]');
     if (s) { await api.saveSettings({ [s.dataset.setting]: s.value.trim() }); toast('נשמר'); return; }
     const a = e.target.closest('[data-accent]');
-    if (a) { await api.saveSettings({ accent: a.value }); applyTheme(); return; }
+    if (a) { await api.saveSettings({ accent: a.value, themeV2: 1, theme: document.documentElement.dataset.theme }); applyTheme(); return; }
     const p = e.target.closest('[data-photo]');
     if (p && p.files[0]) {
       try {
