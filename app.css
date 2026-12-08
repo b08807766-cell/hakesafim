@@ -521,3 +521,14 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .sort__add { justify-self: start; }
 .sort__new { display: grid; gap: 10px; background: var(--surface, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 14px; }
 .sort__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* צילום קבלה */
+.fab.fab--2 { bottom: calc(160px + env(safe-area-inset-bottom)) !important; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 8px 20px rgba(0,0,0,.18); height: 50px; font-size: 15px; }
+@media (min-width: 900px) { .fab.fab--2 { bottom: 96px !important; } }
+label.chip-btn { cursor: pointer; }
+.rcpt-busy { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(0,0,0,.55); }
+.rcpt-busy > div { display: grid; justify-items: center; gap: 8px; background: var(--surface, #fff); color: var(--ink, #111); padding: 24px 28px; border-radius: 18px; min-width: 220px; }
+.rcpt-busy b { font-size: 18px; }
+.rcpt-busy small { color: var(--muted, #6b7280); font-size: 14px; }
+.rcpt-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(127,127,127,.25); border-top-color: var(--accent, #C9A45C); animation: rcpt 0.9s linear infinite; }
+@keyframes rcpt { to { transform: rotate(360deg); } }

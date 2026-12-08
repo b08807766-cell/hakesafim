@@ -90,6 +90,7 @@
       ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה · למיון מהיר</a>` : ''}
 
       <div class="quick">
+        <label class="chip-btn chip-btn--gold">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
         <a class="chip-btn" href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}">${h.icon('plus')}הוצאה</a>
         <a class="chip-btn" href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}">${h.icon('plus')}הכנסה</a>
         <a class="chip-btn" href="#/t/yearly/new">${h.icon('plus')}הוצאה שנתית</a>
@@ -321,7 +322,7 @@
     }).join('');
     const nInc = all.filter(r => r.kind === 'הכנסה').length;
     return `${h.top('תנועות', `${all.length} תנועות`)}
-      ${all.some(r => !r.category) ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${all.filter(r => !r.category).length} תנועות מחכות לקטגוריה · למיון מהיר</a>` : ''}
+      ${all.some(r => !r.category) ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${(n => n === 1 ? 'תנועה אחת מחכה' : n + ' תנועות מחכות')(all.filter(r => !r.category).length)} לקטגוריה · למיון מהיר</a>` : ''}
       <div class="search">${h.icon('search')}<input type="search" data-tx-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
       <div class="chips tx-chips">
         <button class="chip-btn ${ui.f === '' ? 'on' : ''}" data-tx-f="">הכל <em>${all.length}</em></button>
@@ -330,6 +331,7 @@
       </div>
       <div class="txlist" data-txlist>${body || '<div class="empty"><b>עוד אין תנועות</b>הן יגיעו מהבנק כל בוקר, או שמוסיפים ידנית.</div>'}</div>
       <div class="empty" data-tx-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
+      <label class="fab fab--2">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
       <a class="fab" href="#/t/tx/new">${h.icon('plus')}תנועה חדשה</a>`;
   });
 
@@ -499,5 +501,46 @@
     const exist = (h.rows.categories || []).find(c => c.name === name && c.group === group);
     const c = exist || await h.save('categories', { name, group });
     assign(c);
+  });
+})();
+
+
+// ---------- צילום קבלה: מצלמים, והאפליקציה קוראת לבד סכום, חנות ותאריך ----------
+(function () {
+  'use strict';
+  const h = LazyApp.helpers;
+  let busy = false;
+  function cover(on) {
+    let el = document.querySelector('.rcpt-busy');
+    if (on && !el) { el = document.createElement('div'); el.className = 'rcpt-busy'; el.innerHTML = '<div><span class="rcpt-spin"></span><b>קורא את הקבלה...</b><small>כמה שניות</small></div>'; document.body.appendChild(el); }
+    if (!on && el) el.remove();
+  }
+  document.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-receipt-in]');
+    if (!inp || !inp.files || !inp.files[0] || busy) return;
+    const file = inp.files[0];
+    inp.value = '';
+    busy = true; cover(true);
+    const p = new URLSearchParams({ kind: 'הוצאה', source: 'צילום קבלה', date: new Date().toLocaleDateString('sv-SE') });
+    try {
+      const receipt = h.live ? await h.upload(file) : '';
+      if (receipt) p.set('receipt', receipt);
+      if (h.live) {
+        const { data, error } = await h.cloud.functions.invoke('receipt-read', { body: { path: receipt } });
+        if (error || !data || data.error) {
+          h.toast(data && data.error === 'no-key' ? 'הקבלה נשמרה. את הסכום ממלאים ידנית (קריאה אוטומטית עוד לא חוברה)' : 'לא הצלחתי לקרוא את הקבלה. ממלאים את הסכום ידנית');
+        } else {
+          if (data.merchant) p.set('desc', data.merchant);
+          if (data.total > 0) p.set('amount', String(data.total));
+          if (data.date) p.set('date', data.date);
+          if (data.category) p.set('category', data.category);
+          if (!(data.total > 0)) h.toast('לא מצאתי סכום בקבלה. ממלאים ידנית');
+        }
+      }
+      location.hash = '#/t/tx/new?' + p.toString();
+    } catch (err) {
+      h.toast('לא הצלחתי לשמור את התמונה. בדקו את החיבור לאינטרנט');
+    }
+    busy = false; cover(false);
   });
 })();

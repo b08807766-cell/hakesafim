@@ -179,3 +179,6 @@
 [data-theme="noir"] .sort__grp h3 { color: var(--gold); }
 [data-theme="noir"] .sort__new { background: #141417; border-color: rgba(201,164,92,.25); }
 [data-theme="noir"] .sort__note { color: #8fd3a5; }
+[data-theme="noir"] .rcpt-busy > div { background: #141417; color: var(--champagne); border: 1px solid rgba(201,164,92,.35); }
+[data-theme="noir"] .chip-btn--gold { border-color: rgba(201,164,92,.6); color: var(--champagne); }
+[data-theme="noir"] .fab.fab--2 { background: #141417; color: var(--champagne); border: 1px solid rgba(201,164,92,.5); }

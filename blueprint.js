@@ -32,7 +32,7 @@ window.BLUEPRINT = {
         ] },
         { id: 'category', label: 'קטגוריה', type: 'relation', table: 'categories' },
         { id: 'date', label: 'תאריך', type: 'date', required: true },
-        { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'בנק', 'כרטיס אשראי', 'ידני'] },
+        { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'בנק', 'כרטיס אשראי', 'צילום קבלה', 'ידני'] },
         { id: 'who', label: 'מי', type: 'select', options: ['אהרן', 'אשתי'] },
         { id: 'receipt', label: 'צילום קבלה', type: 'photo' },
         { id: 'notes', label: 'הערות', type: 'longtext' }
