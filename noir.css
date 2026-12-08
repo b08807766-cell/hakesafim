@@ -182,3 +182,4 @@
 [data-theme="noir"] .rcpt-busy > div { background: #141417; color: var(--champagne); border: 1px solid rgba(201,164,92,.35); }
 [data-theme="noir"] .chip-btn--gold { border-color: rgba(201,164,92,.6); color: var(--champagne); }
 [data-theme="noir"] .fab.fab--2 { background: #141417; color: var(--champagne); border: 1px solid rgba(201,164,92,.5); }
+[data-theme="noir"] .cat-hero > b { font-family: var(--font-head); color: #F7F0E1; font-weight: 400; }

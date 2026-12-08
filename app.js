@@ -518,7 +518,7 @@
       active = navTables().includes(t) ? t.id : 'more';
       if (parts[2] === 'new') html = views.form(t, null, params);
       else if (parts[2] && parts[3] === 'edit') html = views.form(t, parts[2], params);
-      else if (parts[2]) html = views.detail(t, parts[2]);
+      else if (parts[2]) html = customViews['detail:' + t.id] ? customViews['detail:' + t.id](parts[2], params, helpers) : views.detail(t, parts[2]);
       else html = customViews['list:' + t.id] ? customViews['list:' + t.id](params, helpers) : views.list(t);
     } else if (parts[0] === 'x' && customViews[parts[1]]) {
       active = 'x-' + parts[1];

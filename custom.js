@@ -544,3 +544,51 @@
     busy = false; cover(false);
   });
 })();
+
+// ---------- מסך קטגוריה: רק החודש הנבחר (ברירת מחדל: החודש הנוכחי), עם מעבר בין חודשים ----------
+(function () {
+  'use strict';
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const num = v => +v || 0;
+  const ymOf = r => String(r.date || r.created_at || '').slice(0, 7);
+  const now = () => new Date().toLocaleDateString('sv-SE').slice(0, 7);
+  const label = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
+  const shift = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
+
+  LazyApp.view('detail:categories', (id, params, h) => {
+    const c = (h.rows.categories || []).find(x => x.id === id);
+    if (!c) return `${h.top('לא נמצא', '', '#/t/categories')}<div class="empty"><b>הקטגוריה לא קיימת</b>אולי היא נמחקה.</div>`;
+    const inc = c.group === 'הכנסות';
+    const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : now();
+    const all = (h.rows.tx || []).filter(r => r.category === c.id);
+    const rows = all.filter(r => ymOf(r) === key).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const used = rows.reduce((a, r) => a + num(r.amount), 0);
+    const b = num(c.target) || num(c.now);
+    const p = b > 0 ? Math.round((used / b) * 100) : 0;
+    // סיכום לפי חודשים (6 החודשים האחרונים שיש בהם תנועות)
+    const byMonth = {};
+    for (const r of all) { const k = ymOf(r); if (k) byMonth[k] = (byMonth[k] || 0) + num(r.amount); }
+    const hist = Object.keys(byMonth).sort().reverse().slice(0, 6);
+    const isNow = key === now();
+    const state = !b ? '' : used > b
+      ? `<p class="cat-state over">${inc ? 'נכנס יותר מהצפוי ב-' : 'חריגה של '}${fmt(used - b)}</p>`
+      : `<p class="cat-state">${inc ? 'עוד צפוי להיכנס ' : 'נשארו '}${fmt(b - used)}${isNow ? ' עד סוף החודש' : ''}</p>`;
+    return `${h.top(c.name, c.group, '#/x/budget')}
+      <div class="month-pick">
+        <a class="btn btn--ghost btn--sm" href="#/t/categories/${h.esc(c.id)}?m=${shift(key, -1)}">החודש הקודם</a>
+        <b>${label(key)}</b>
+        ${isNow ? '<span></span>' : `<a class="btn btn--ghost btn--sm" href="#/t/categories/${h.esc(c.id)}?m=${shift(key, 1)}">החודש הבא</a>`}
+      </div>
+      <section class="card cat-hero">
+        <small>${inc ? 'נכנס' : 'הוצאתם'} ב${label(key)}</small>
+        <b class="ltr">${fmt(used)}</b>
+        ${b ? `<div class="bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>
+        <p class="muted">${p}% מהתקציב החודשי (${fmt(b)})</p>${state}` : '<p class="muted">לא הוגדר תקציב חודשי לקטגוריה הזו</p>'}
+      </section>
+      <section class="section"><div class="section__head"><h2>התנועות ב${label(key)} (${rows.length})</h2></div>
+        <div class="list">${rows.length ? rows.map(r => h.itemHtml(h.table('tx'), r)).join('') : '<div class="empty">אין תנועות בחודש הזה</div>'}</div></section>
+      ${hist.length > 1 ? `<section class="card fin-card"><h3>חודשים אחרונים</h3><table class="grp-table"><tbody>${hist.map(k => `<tr${k === key ? ' class="sum"' : ''}><td><a href="#/t/categories/${h.esc(c.id)}?m=${k}">${label(k)}</a></td><td class="n" style="${b && byMonth[k] > b && !inc ? 'color:var(--c-red);font-weight:800' : ''}">${fmt(byMonth[k])}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      <div class="btn-row"><a class="btn btn--ghost" href="#/t/categories/${h.esc(c.id)}/edit">${h.icon('edit')}עריכת הקטגוריה והתקציב</a></div>`;
+  });
+})();

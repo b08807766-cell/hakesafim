@@ -532,3 +532,10 @@ label.chip-btn { cursor: pointer; }
 .rcpt-busy small { color: var(--muted, #6b7280); font-size: 14px; }
 .rcpt-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(127,127,127,.25); border-top-color: var(--accent, #C9A45C); animation: rcpt 0.9s linear infinite; }
 @keyframes rcpt { to { transform: rotate(360deg); } }
+
+/* מסך קטגוריה חודשי */
+.cat-hero { display: grid; gap: 8px; }
+.cat-hero small { color: var(--muted); font-size: 15px; }
+.cat-hero > b { font-size: 40px; line-height: 1.1; }
+.cat-state { margin: 0; font-weight: 700; color: var(--c-green, #2f9e5b); }
+.cat-state.over { color: var(--c-red, #d14343); }
