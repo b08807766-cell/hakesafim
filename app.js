@@ -745,8 +745,14 @@
     document.documentElement.dataset.role = role;
     ws = mem[0].workspace;
     DB.settings = ws.settings || {};
-    const { data: recs, error } = await sb.from('records').select('id, table_name, data, created_at, updated_at').eq('workspace_id', ws.id);
-    if (error) throw error;
+    // טוענים בדפים של 1000, כי השרת מחזיר עד 1000 שורות בכל פעם
+    const recs = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error } = await sb.from('records').select('id, table_name, data, created_at, updated_at').eq('workspace_id', ws.id).order('id').range(from, from + 999);
+      if (error) throw error;
+      recs.push(...page);
+      if (page.length < 1000) break;
+    }
     DB.rows = {};
     for (const t of BP.tables) DB.rows[t.id] = [];
     for (const r of recs) (DB.rows[r.table_name] || (DB.rows[r.table_name] = [])).push({ ...r.data, id: r.id, created_at: r.created_at, updated_at: r.updated_at });
