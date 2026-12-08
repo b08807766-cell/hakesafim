@@ -541,3 +541,4 @@ label.chip-btn { cursor: pointer; }
 .cat-state.over { color: var(--c-red, #d14343); }
 .cat-hero { padding: 20px !important; }
 .cat-list { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+[data-theme="mint-finance"] body { font-family: 'Rubik', 'Heebo', system-ui, sans-serif; }
