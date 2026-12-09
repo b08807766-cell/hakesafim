@@ -596,8 +596,15 @@
       const t = T(d.delete); const r = DB.rows[t.id].find(x => x.id === d.id);
       try {
         await api.remove(t.id, r.id);
+        // תנועה שהגיעה מהבנק או מהאשראי: זוכרים שנמחקה, כדי שהסנכרון הבא לא יחזיר אותה
+        const ext = r.ext_id ? String(r.ext_id) : '';
+        if (ext) await api.saveSettings({ deleted_ext: [...(DB.settings.deleted_ext || []).filter(x => x !== ext), ext].slice(-3000) });
         location.hash = `#/t/${t.id}`;
-        setTimeout(() => toast(`${t.item} ${g(t, 'נמחק', 'נמחקה')}`, async () => { await api.save(t.id, r); render(); }), 30);
+        setTimeout(() => toast(`${t.item} ${g(t, 'נמחק', 'נמחקה')}`, async () => {
+          await api.save(t.id, r);
+          if (ext) await api.saveSettings({ deleted_ext: (DB.settings.deleted_ext || []).filter(x => x !== ext) });
+          render();
+        }), 30);
       } catch (err) { toast(err.message || 'המחיקה נכשלה'); }
       return;
     }
