@@ -228,6 +228,89 @@
     return row;
   };
 
+  // ---------- תרשימים לסיכום החודשי (SVG פשוט, בלי ספריות) ----------
+  const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
+  const OTHER = '#9aa5ab';
+  const kfmt = n => { const a = Math.abs(n); return a >= 1000 ? (Math.round(a / 100) / 10).toLocaleString('en-US') + 'K' : String(Math.round(a)); };
+  const MONTHS_S = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+  const shortLabel = k => { const r = P.range(k); return MONTHS_S[r.from.getMonth()]; };
+  // עמודה עם פינות עגולות רק למעלה
+  const colPath = (x, y, w, h) => { if (h <= 0) return ''; const r = Math.min(4, w / 2, h); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+
+  // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
+  function compositionChart(h, items, total) {
+    if (!items.length || total <= 0) return '';
+    const top = items.slice(0, 6);
+    const rest = items.slice(6).reduce((a, x) => a + x.used, 0);
+    const parts = top.map((x, i) => ({ name: x.c.name, id: x.c.id, v: x.used, color: SERIES[i] }));
+    if (rest > 0) parts.push({ name: 'שאר הקטגוריות', v: rest, color: OTHER });
+    const sum = parts.reduce((a, p) => a + p.v, 0);
+    return `<div class="ch-stack" role="img" aria-label="חלוקת ההוצאות לפי קטגוריה">${parts.map(p => `<i style="flex:${p.v};background:${p.color}" title="${h.esc(p.name)}: ${h.esc(h.money(p.v))} (${Math.round(p.v / sum * 100)}%)"></i>`).join('')}</div>
+      <ul class="ch-legend">${parts.map(p => `<li>${p.id ? `<a href="#/t/categories/${h.esc(p.id)}">` : '<span>'}<i style="background:${p.color}"></i><span class="n">${h.esc(p.name)}</span><span class="p">${Math.round(p.v / sum * 100)}%</span><b class="ltr">${h.money(p.v)}</b>${p.id ? '</a>' : '</span>'}</li>`).join('')}</ul>`;
+  }
+
+  // קצב ההוצאות לאורך החודש מול קצב התקציב
+  function paceChart(h, d, key, budget) {
+    const r = P.range(key);
+    const days = Math.round((r.to - r.from) / 864e5) + 1;
+    const byDay = new Array(days).fill(0);
+    for (const t of d.tx) if (t.kind !== 'הכנסה') { const i = Math.round((new Date(String(t.date || t.created_at).slice(0, 10) + 'T00:00:00') - r.from) / 864e5); if (i >= 0 && i < days) byDay[i] += num(t.amount); }
+    const today = Math.round((new Date(new Date().toDateString()) - r.from) / 864e5);
+    const last = Math.min(days - 1, Math.max(0, today));
+    const cum = []; let acc = 0;
+    for (let i = 0; i <= last; i++) { acc += byDay[i]; cum.push(acc); }
+    if (!acc && !budget) return '';
+    const W = 340, H = 170, L = 8, R = 46, T = 14, B = 24;
+    const max = Math.max(budget, acc, 1) * 1.08;
+    // ציר הזמן מימין לשמאל (יום ראשון מימין)
+    const X = i => W - R - (i / (days - 1)) * (W - R - L);
+    const Y = v => T + (1 - v / max) * (H - T - B);
+    const line = cum.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+    const area = line + `L${X(cum.length - 1).toFixed(1)},${Y(0)}L${X(0).toFixed(1)},${Y(0)}Z`;
+    const lastX = X(cum.length - 1), lastY = Y(acc);
+    const grid = [0, max / 2 / 1.08, max / 1.08].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="ch-grid"/><text x="${W - R + 6}" y="${Y(v) + 4}" class="ch-tick" text-anchor="start">${kfmt(v)}</text>`).join('');
+    const hits = cum.map((v, i) => `<rect x="${(X(i) - (W - R - L) / days / 2).toFixed(1)}" y="${T}" width="${((W - R - L) / days).toFixed(1)}" height="${H - T - B}" fill="transparent"><title>${r.from.getDate() + i > 0 ? new Date(r.from.getTime() + i * 864e5).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) : ''}: הוצאתם עד אז ${h.money(v)}</title></rect>`).join('');
+    const ahead = budget > 0 && acc > budget * ((last + 1) / days);
+    return `<svg class="ch-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="קצב ההוצאות בחודש">
+        ${grid}
+        ${budget > 0 ? `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(days - 1)}" y2="${Y(budget)}" class="ch-ref"/>` : ''}
+        <path d="${area}" fill="${SERIES[0]}" opacity=".10"/>
+        <path d="${line}" fill="none" stroke="${SERIES[0]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="${lastX}" cy="${lastY}" r="4.5" fill="${SERIES[0]}" stroke="var(--surface, #fff)" stroke-width="2"/>
+        <text x="${W - R}" y="${H - 6}" class="ch-tick" text-anchor="end">${r.from.getDate()}/${r.from.getMonth() + 1}</text>
+        <text x="${L}" y="${H - 6}" class="ch-tick" text-anchor="start">${r.to.getDate()}/${r.to.getMonth() + 1}</text>
+        ${hits}
+      </svg>
+      <ul class="ch-key"><li><i style="background:${SERIES[0]}"></i>מה שהוצאתם</li>${budget > 0 ? '<li><i class="dash"></i>הקצב שמתאים לתקציב</li>' : ''}</ul>
+      ${budget > 0 ? `<p class="ch-note">${ahead ? 'הוצאתם מהר יותר מהקצב של התקציב.' : 'הוצאתם בקצב שמתאים לתקציב או פחות.'}</p>` : ''}`;
+  }
+
+  // 6 חודשים: נכנס מול יצא
+  function monthsChart(h, key) {
+    const keys = Array.from({ length: 6 }, (_, i) => shiftYm(key, i - 5));
+    const data = keys.map(k => { const m = monthData(h, k); return { k, in: m.earned, out: m.spent }; });
+    if (!data.some(x => x.in || x.out)) return '';
+    const W = 340, H = 180, L = 8, R = 46, T = 12, B = 26;
+    const max = Math.max(...data.map(x => Math.max(x.in, x.out)), 1) * 1.08;
+    const Y = v => T + (1 - v / max) * (H - T - B);
+    const gw = (W - R - L) / 6, bw = Math.min(18, (gw - 14) / 2);
+    const grid = [0, max / 2 / 1.08, max / 1.08].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="ch-grid"/><text x="${W - R + 6}" y="${Y(v) + 4}" class="ch-tick" text-anchor="start">${kfmt(v)}</text>`).join('');
+    // החודש הכי ישן מימין
+    const cols = data.map((x, i) => {
+      const cx = W - R - gw * (i + 0.5);
+      const inX = cx + 1, outX = cx - 1 - bw;
+      return `<g class="ch-col${x.k === key ? ' on' : ''}">
+        <path d="${colPath(inX, Y(x.in), bw, Y(0) - Y(x.in))}" fill="${SERIES[0]}"/>
+        <path d="${colPath(outX, Y(x.out), bw, Y(0) - Y(x.out))}" fill="${SERIES[1]}"/>
+        <text x="${cx}" y="${H - 8}" class="ch-tick${x.k === key ? ' b' : ''}" text-anchor="middle">${shortLabel(x.k)}</text>
+        <rect x="${cx - gw / 2}" y="${T}" width="${gw}" height="${H - T - 8}" fill="transparent"><title>${label(x.k)}: נכנס ${h.money(x.in) || h.money(0)}, יצא ${h.money(x.out) || h.money(0)}</title></rect></g>`;
+    }).join('');
+    return `<svg class="ch-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="נכנס מול יצא ב-6 החודשים האחרונים">${grid}${cols}</svg>
+      <ul class="ch-key"><li><i style="background:${SERIES[0]}"></i>נכנס</li><li><i style="background:${SERIES[1]}"></i>יצא</li></ul>
+      <table class="grp-table ch-table"><thead><tr><th>חודש</th><th class="n">נכנס</th><th class="n">יצא</th><th class="n">נשאר</th></tr></thead><tbody>${data.slice().reverse().map(x => `<tr${x.k === key ? ' class="sum"' : ''}><td>${h.esc(label(x.k))}</td><td class="n">${h.money(x.in) || '–'}</td><td class="n">${h.money(x.out) || '–'}</td><td class="n" style="color:${x.in - x.out < 0 ? 'var(--c-red)' : 'var(--c-green)'}">${x.in - x.out < 0 ? '−' : ''}${h.money(Math.abs(x.in - x.out)) || h.money(0)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  const label = k => monthLabel(k);
+
   // ---------- סיכום חודשי: מה היה בחודש שנגמר ----------
   LazyApp.view('summary', (params, h) => {
     const cur = thisYm();
@@ -280,12 +363,13 @@
         ${good.map(x => `<a class="budget-row" href="#/t/categories/${h.esc(x.c.id)}?m=${key}"><div class="top-line"><b>${h.esc(x.c.name)}</b><span class="plus">נשארו ${h.money(x.b - x.used)}</span></div>${bar(x.used, x.b)}</a>`).join('')}
       </section>` : ''}
 
-      <section class="card fin-card"><h3>על מה הלך הכי הרבה כסף</h3>
-        ${top.length ? top.map(x => `<a class="sum-cat" href="#/t/categories/${h.esc(x.c.id)}?m=${key}">
-          <span class="sum-cat__name">${h.esc(x.c.name)}</span>
-          <span class="sum-cat__bar"><i style="width:${Math.max(4, Math.round(x.used / maxUsed * 100))}%"></i></span>
-          <b class="ltr">${h.money(x.used)}</b></a>`).join('') : '<div class="empty">אין הוצאות בחודש הזה</div>'}
+      <section class="card fin-card"><h3>לאן הלך הכסף</h3>
+        ${compositionChart(h, [...byCat].sort((a, b) => b.used - a.used), d.spent) || '<div class="empty">אין הוצאות בחודש הזה</div>'}
       </section>
+
+      ${(() => { const c = paceChart(h, d, key, d.budget); return c ? `<section class="card fin-card"><h3>קצב ההוצאות בחודש</h3>${c}</section>` : ''; })()}
+
+      ${(() => { const c = monthsChart(h, key); return c ? `<section class="card fin-card"><h3>נכנס מול יצא ב-6 חודשים</h3>${c}</section>` : ''; })()}
 
       ${big.length ? `<section class="card fin-card"><h3>ההוצאות הכי גדולות</h3>
         ${big.map(r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${date(r)} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${h.money(r.amount)}</b></a>`).join('')}
@@ -321,6 +405,18 @@
         <div class="f"><label for="wa2">הטלפון של אשתך</label><input id="wa2" data-wa="1" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[1]))}" placeholder="050-0000000"></div>
         <div class="f"><label for="wa3">טלפון נוסף שלך</label><input id="wa3" data-wa="2" type="tel" inputmode="tel" dir="ltr" value="${esc(local(phones[2]))}" placeholder="050-0000000"></div>
       </section>
+      ${(() => {
+        const cats = h.rows.categories || [];
+        const EXPG = ['הוצאות קבועות', 'הוצאות משתנות', 'צריכה שוטפת', 'מעשרות וצדקה'];
+        const exp = cats.filter(c => EXPG.includes(c.group)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+        const inc = cats.filter(c => c.group === 'הכנסות').sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+        const pick = (kind, list, n, saved) => Array.from({ length: n }, (_, i) => `<div class="pc-row"><b class="pc-num">${i + 1}</b><select data-pcat="${kind}" data-i="${i}" aria-label="מקש ${i + 1}"><option value="">— ריק —</option>${list.map(c => `<option value="${esc(c.id)}"${saved[i] === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`).join('');
+        return `<section class="card set"><h3>הקטגוריות בקו הטלפוני</h3>
+        <p class="muted">בוחרים איזו קטגוריה תהיה בכל מקש. ככה זוכרים בעל פה ומקישים מיד, בלי לחכות. מקש ריק לא יוקרא. אם לא בוחרים כלום, הקו מקריא את הקטגוריות שהכי משתמשים בהן.</p>
+        <h4 class="pc-h">הוצאות</h4><div class="pc-grid">${pick('exp', exp, 9, h.settings.phone_exp || [])}</div>
+        <h4 class="pc-h">הכנסות</h4><div class="pc-grid">${pick('inc', inc, 4, h.settings.phone_inc || [])}</div>
+      </section>`;
+      })()}
       <section class="card set"><h3>תחילת החודש</h3>
         <p class="muted">מאיזה יום בחודש סופרים את התקציב (למשל לפי יום המשכורת). מסך הבית, התקציב, ההתראות והתנועות יתחלקו לפי היום הזה.</p>
         <div class="f"><label for="mstart">החודש מתחיל ב-</label><select id="mstart" data-mstart>${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${d === (+h.settings.month_start || 1) ? ' selected' : ''}>${d} לחודש${d === 1 ? ' (רגיל)' : ''}</option>`).join('')}</select></div>
@@ -361,6 +457,19 @@
     loadTeam();
   });
   document.addEventListener('change', async e => {
+    const pc = e.target.closest('[data-pcat]');
+    if (pc) {
+      const k = pc.dataset.pcat === 'inc' ? 'phone_inc' : 'phone_exp';
+      const arr = [...(h.settings[k] || [])];
+      while (arr.length <= +pc.dataset.i) arr.push('');
+      arr[+pc.dataset.i] = pc.value;
+      // אותה קטגוריה לא יכולה להיות בשני מקשים
+      if (pc.value) arr.forEach((v, i) => { if (i !== +pc.dataset.i && v === pc.value) arr[i] = ''; });
+      await LazyApp.saveSettings({ [k]: arr });
+      h.toast(pc.value ? `נשמר: מקש ${+pc.dataset.i + 1}` : 'המקש התפנה');
+      h.render();
+      return;
+    }
     const ms = e.target.closest('[data-mstart]');
     if (ms) { await LazyApp.saveSettings({ month_start: +ms.value || 1, alerted: null }); h.toast(`נשמר. החודש מתחיל עכשיו ב-${ms.value} לחודש`); return; }
     const w = e.target.closest('[data-wa]');

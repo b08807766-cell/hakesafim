@@ -571,3 +571,32 @@ label.chip-btn { cursor: pointer; }
 .txr__del .i { width: 19px; height: 19px; }
 .txr__del:active, .txr__del:hover { background: color-mix(in srgb, var(--c-red) 12%, transparent); color: var(--c-red); }
 .txr--gone { opacity: .35; pointer-events: none; }
+
+/* בחירת קטגוריות לקו הטלפוני */
+.pc-h { margin: 14px 0 6px; font-size: 15px; font-weight: 700; }
+.pc-grid { display: grid; gap: 8px; }
+.pc-row { display: flex; align-items: center; gap: 10px; }
+.pc-num { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 800; }
+.pc-row select { flex: 1; min-width: 0; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface, #fff); border: 1.5px solid var(--line); border-radius: 12px; }
+
+/* תרשימים בסיכום */
+.ch-stack { display: flex; gap: 2px; height: 22px; margin-top: 6px; border-radius: 6px; overflow: hidden; }
+.ch-stack i { min-width: 3px; }
+.ch-legend { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
+.ch-legend li > a, .ch-legend li > span { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 10px; padding: 8px 0; color: inherit; text-decoration: none; font-size: 15px; border-bottom: 1px solid var(--line); }
+.ch-legend li:last-child > * { border-bottom: 0; }
+.ch-legend i { width: 12px; height: 12px; border-radius: 4px; }
+.ch-legend .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-legend .p { font-size: 13.5px; color: var(--muted); }
+.ch-svg { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
+.ch-grid { stroke: var(--line); stroke-width: 1; }
+.ch-ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.ch-tick { font-size: 11px; fill: var(--muted); font-family: inherit; }
+.ch-tick.b { fill: var(--text); font-weight: 700; }
+.ch-col:hover path { opacity: .85; }
+.ch-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
+.ch-key li { display: flex; align-items: center; gap: 6px; }
+.ch-key i { width: 12px; height: 12px; border-radius: 4px; }
+.ch-key i.dash { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; width: 16px; }
+.ch-note { margin-top: 8px; font-size: 14.5px; }
+.ch-table { margin-top: 12px; font-size: 14px; }
