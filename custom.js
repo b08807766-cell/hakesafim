@@ -413,7 +413,7 @@
       return `<a class="txr ${inc ? 'inc' : 'exp'}" href="#/t/tx/${h.esc(r.id)}" data-k="${inc ? 'הכנסה' : 'הוצאה'}" data-t="${h.esc(text)}">
         <span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span>
         <span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${r.source ? ' · ' + h.esc(r.source) : ''}</small></span>
-        <span class="txr__amt ltr">${inc ? '+' : '−'}${fmt(+r.amount || 0)}</span></a>`;
+        <span class="txr__amt ltr">${inc ? '+' : '−'}${fmt(+r.amount || 0)}</span>${r.ext_id ? '' : `<button type="button" class="txr__del" data-txdel="${h.esc(r.id)}" aria-label="מחיקה">${h.icon('trash')}</button>`}</a>`;
     };
     const body = months.map(m => {
       const [y, mm] = m.key.split('-');
@@ -696,3 +696,20 @@
       <div class="btn-row"><a class="btn btn--ghost" href="#/t/categories/${h.esc(c.id)}/edit">${h.icon('edit')}עריכת הקטגוריה והתקציב</a></div>`;
   });
 })();
+
+// ---------- מחיקה מהירה מהרשימה (רק תנועות שרשמתם בעצמכם, לא מהבנק ומהאשראי) ----------
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-txdel]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const h = LazyApp.helpers;
+  const r = (h.rows.tx || []).find(x => x.id === b.dataset.txdel);
+  if (!r) return;
+  const row = b.closest('.txr');
+  row && row.classList.add('txr--gone');
+  try {
+    await h.remove('tx', r.id);
+    h.render();
+    h.toast(`נמחקה: ${r.desc || 'תנועה'}`, async () => { await h.save('tx', r); h.render(); });
+  } catch (err) { row && row.classList.remove('txr--gone'); h.toast('המחיקה נכשלה'); }
+}, true);
