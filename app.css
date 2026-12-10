@@ -600,3 +600,8 @@ label.chip-btn { cursor: pointer; }
 .ch-key i.dash { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; width: 16px; }
 .ch-note { margin-top: 8px; font-size: 14.5px; }
 .ch-table { margin-top: 12px; font-size: 14px; }
+
+/* מעשר */
+.mz-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 10px; }
+.mz-chk { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; }
+.mz-chk input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }

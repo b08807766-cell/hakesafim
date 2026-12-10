@@ -121,6 +121,7 @@
         <label class="chip-btn chip-btn--gold">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
         <a class="chip-btn" href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}">${h.icon('plus')}הוצאה</a>
         <a class="chip-btn" href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}">${h.icon('plus')}הכנסה</a>
+        <a class="chip-btn" href="#/x/maaser">${h.icon('coins')}מעשר</a>
         <a class="chip-btn" href="#/t/yearly/new">${h.icon('plus')}הוצאה שנתית</a>
         <a class="chip-btn" href="#/t/debts/new">${h.icon('plus')}חוב</a>
       </div>
@@ -822,3 +823,117 @@ document.addEventListener('click', async e => {
     h.toast(`נמחקה: ${r.desc || 'תנועה'}`, async () => { await h.save('tx', r); h.render(); });
   } catch (err) { row && row.classList.remove('txr--gone'); h.toast('המחיקה נכשלה'); }
 }, true);
+
+// ---------- מעשר: כמה צריך להפריש מההכנסות, פחות מה שכבר ניתן ----------
+(function () {
+  'use strict';
+  const P = LazyApp.period;
+  const num = v => +v || 0;
+  const fmt = n => '\u2066₪ ' + Math.round(Math.abs(n)).toLocaleString('en-US') + '\u2069';
+  // ההגדרות: אחוז, אילו הכנסות נכללות, אילו הוצאות נחשבות כמעשר שניתן, יתרת פתיחה וחודש התחלה
+  function cfg(h) {
+    const cats = h.rows.categories || [];
+    const m = h.settings.maaser || {};
+    const incCats = cats.filter(c => c.group === 'הכנסות');
+    const giveDefault = cats.filter(c => c.group === 'מעשרות וצדקה' && /מעשר|צדק|חומש|תרומ/.test(c.name)).map(c => c.id);
+    return {
+      pct: [10, 20].includes(+m.pct) ? +m.pct : 10,
+      inc: Array.isArray(m.inc) ? m.inc : incCats.map(c => c.id),
+      give: Array.isArray(m.give) ? m.give : giveDefault,
+      opening: num(m.opening),
+      start: /^\d{4}-\d{2}$/.test(m.start || '') ? m.start : '',
+      incCats, expCats: cats.filter(c => c.group !== 'הכנסות')
+    };
+  }
+  function calc(h) {
+    const c = cfg(h);
+    const inc = new Set(c.inc), give = new Set(c.give);
+    const by = {};
+    const mk = k => by[k] || (by[k] = { k, income: 0, given: 0, incTx: [], giveTx: [] });
+    for (const r of h.rows.tx || []) {
+      const k = P.key(r.date || r.created_at);
+      if (!k) continue;
+      if (r.kind === 'הכנסה' && inc.has(r.category)) { const m = mk(k); m.income += num(r.amount); m.incTx.push(r); }
+      else if (r.kind !== 'הכנסה' && give.has(r.category)) { const m = mk(k); m.given += num(r.amount); m.giveTx.push(r); }
+    }
+    const keys = Object.keys(by).sort();
+    const start = c.start || keys[0] || P.now();
+    const months = [];
+    let bal = c.opening;
+    for (let k = start; k <= P.now(); k = P.shift(k, 1)) {
+      const m = by[k] || { k, income: 0, given: 0, incTx: [], giveTx: [] };
+      m.due = m.income * c.pct / 100;
+      bal += m.due - m.given;
+      m.balance = bal; // חיובי = עוד צריך להפריש, שלילי = הפרשתם מראש
+      months.push(m);
+    }
+    return { c, months, start, balance: bal };
+  }
+  LazyApp.maaser = { calc };
+
+  LazyApp.view('maaser', (params, h) => {
+    const { c, months, start, balance } = calc(h);
+    const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : P.shift(P.now(), -1) >= start ? P.shift(P.now(), -1) : P.now();
+    const m = months.find(x => x.k === key) || { k: key, income: 0, given: 0, due: 0, balance: 0, incTx: [], giveTx: [] };
+    const catName = id => ((h.rows.categories || []).find(x => x.id === id) || {}).name || '';
+    const row = r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/'))} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${fmt(r.amount)}</b></a>`;
+    const chk = (list, sel, kind) => list.map(x => `<label class="mz-chk"><input type="checkbox" data-mz="${kind}" value="${h.esc(x.id)}"${sel.includes(x.id) ? ' checked' : ''}><span>${h.esc(x.name)}</span></label>`).join('');
+    const isNow = key === P.now();
+    const allKeys = months.map(x => x.k);
+    return `${h.top('מעשר', `${c.pct === 20 ? 'חומש' : 'מעשר'} מההכנסות`, '#/')}
+      <section class="fin-hero" aria-label="יתרת מעשר">
+        <small>${balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש'}</small>
+        <b><span class="ltr">${fmt(balance)}</span></b>
+        <p>מחושב מ${h.esc(P.label(start))} עד היום · ${c.pct}% מההכנסות, פחות מה שכבר ניתן</p>
+      </section>
+      <div class="month-pick">
+        <a class="btn btn--ghost btn--sm" href="#/x/maaser?m=${P.shift(key, -1)}">החודש הקודם</a>
+        <b>${h.esc(P.label(key))}</b>
+        ${isNow ? '<span></span>' : `<a class="btn btn--ghost btn--sm" href="#/x/maaser?m=${P.shift(key, 1)}">החודש הבא</a>`}
+      </div>
+      <section class="card fin-card"><h3>החשבון של החודש</h3>
+        <table class="grp-table"><tbody>
+          <tr><td>הכנסות שנכללות במעשר</td><td class="n">${fmt(m.income)}</td></tr>
+          <tr><td>${c.pct}% מזה</td><td class="n">${fmt(m.due)}</td></tr>
+          <tr><td>כבר ניתן (מעשר וצדקה)</td><td class="n">${fmt(m.given)}</td></tr>
+          <tr class="sum"><td>${m.due - m.given >= 0 ? 'חסר להפריש מהחודש הזה' : 'ניתן יותר מהנדרש'}</td><td class="n" style="color:${m.due - m.given > 0.5 ? 'var(--c-red)' : 'var(--c-green)'}">${fmt(m.due - m.given)}</td></tr>
+          <tr><td>היתרה המצטברת בסוף החודש</td><td class="n">${m.balance < -0.5 ? 'זכות ' : ''}${fmt(m.balance)}</td></tr>
+        </tbody></table>
+      </section>
+      <section class="card fin-card"><h3>חודש אחרי חודש</h3>
+        <table class="grp-table"><thead><tr><th>חודש</th><th class="n">${c.pct}%</th><th class="n">ניתן</th><th class="n">יתרה</th></tr></thead><tbody>
+        ${months.slice().reverse().slice(0, 12).map(x => `<tr${x.k === key ? ' class="sum"' : ''}><td><a href="#/x/maaser?m=${x.k}">${h.esc(P.label(x.k))}</a></td><td class="n">${fmt(x.due)}</td><td class="n">${fmt(x.given)}</td><td class="n" style="color:${x.balance > 0.5 ? 'var(--c-red)' : 'var(--c-green)'}">${x.balance < -0.5 ? '−' : ''}${fmt(x.balance)}</td></tr>`).join('')}
+        </tbody></table>
+      </section>
+      <section class="card fin-card"><h3>ההכנסות שנספרו (${m.incTx.length})</h3>${m.incTx.length ? m.incTx.map(row).join('') : '<div class="empty">אין הכנסות בחודש הזה</div>'}</section>
+      <section class="card fin-card"><h3>מה שניתן (${m.giveTx.length})</h3>${m.giveTx.length ? m.giveTx.map(row).join('') : '<div class="empty">לא נרשם מעשר בחודש הזה</div>'}</section>
+
+      <section class="card set"><h3>הגדרות המעשר</h3>
+        <div class="f"><label for="mz-pct">כמה מפרישים</label><select id="mz-pct" data-mz="pct"><option value="10"${c.pct === 10 ? ' selected' : ''}>מעשר: 10%</option><option value="20"${c.pct === 20 ? ' selected' : ''}>חומש: 20%</option></select></div>
+        <h4 class="pc-h">אילו הכנסות נכללות</h4><div class="mz-list">${chk(c.incCats, c.inc, 'inc') || '<p class="muted">אין קטגוריות הכנסה</p>'}</div>
+        <h4 class="pc-h">אילו הוצאות נחשבות כמעשר שניתן</h4><p class="muted">למשל: מעשר, צדקה, תרומות. סמן כל הוצאה שאתה מחשיב ככסף מעשר.</p><div class="mz-list">${chk(c.expCats, c.give, 'give')}</div>
+        <div class="f"><label for="mz-start">מתחילים לחשב מ-</label><select id="mz-start" data-mz="start"><option value="">החודש הראשון שיש בו נתונים</option>${allKeys.concat(Array.from({ length: 12 }, (_, i) => P.shift(allKeys[0] || P.now(), -12 + i))).filter((v, i, a) => a.indexOf(v) === i).sort().map(k => `<option value="${k}"${c.start === k ? ' selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select></div>
+        <div class="f"><label for="mz-open">יתרה מלפני כן (כמה נשאר להפריש מהעבר)</label><input id="mz-open" data-mz="opening" type="number" inputmode="decimal" dir="ltr" value="${c.opening || ''}" placeholder="0"></div>
+      </section>`;
+  });
+
+  document.addEventListener('change', async e => {
+    const el = e.target.closest('[data-mz]');
+    if (!el) return;
+    const h = LazyApp.helpers;
+    const c = cfg(h);
+    const m = { ...(h.settings.maaser || {}) };
+    const k = el.dataset.mz;
+    if (k === 'pct') m.pct = +el.value;
+    else if (k === 'start') m.start = el.value;
+    else if (k === 'opening') m.opening = num(el.value);
+    else if (k === 'inc' || k === 'give') {
+      const cur = new Set(c[k]);
+      el.checked ? cur.add(el.value) : cur.delete(el.value);
+      m[k] = [...cur];
+    }
+    await LazyApp.saveSettings({ maaser: m });
+    h.toast('נשמר');
+    h.render();
+  });
+})();
