@@ -726,9 +726,18 @@
         location.reload(); return;
       }
       note.textContent = 'שולח...';
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
-      note.textContent = error ? 'לא הצלחנו לשלוח. בדקו את המייל ונסו שוב בעוד דקה.' : `שלחנו קישור ל-${email}. פותחים את המייל ולוחצים עליו.`;
-      note.classList.add(error ? 'bad' : 'ok');
+      // הקישור נשלח דרך שירות המייל שלנו, כדי שיגיע לכל בני המשפחה (לא רק למנהל)
+      let res = null;
+      try {
+        const r = await fetch(CFG.supabaseUrl + '/functions/v1/login-link', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseKey }, body: JSON.stringify({ email, redirect: location.href.split('#')[0] }) });
+        res = await r.json().catch(() => null);
+      } catch (_) { res = null; }
+      if (res && res.error === 'not_member') { note.textContent = 'המייל הזה לא נמצא ברשימת בני המשפחה. מי שמנהל את האפליקציה מוסיף אותו בהגדרות, בחלק "בני המשפחה". כדאי לבדוק שאין טעות בכתיב.'; note.classList.add('bad'); return; }
+      if (res && res.error === 'wait') { note.textContent = 'כבר שלחנו קישור לפני רגע. בדקו את המייל, גם בתיקיית קידומי מכירות או ספאם.'; note.classList.add('ok'); return; }
+      let ok = !!(res && res.ok);
+      if (!ok) { const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } }); ok = !error; }
+      note.textContent = ok ? `שלחנו קישור ל-${email}. פותחים את המייל ולוחצים עליו. אם הוא לא מגיע תוך דקה, בודקים גם בספאם.` : 'לא הצלחנו לשלוח. בדקו את המייל ונסו שוב בעוד דקה.';
+      note.classList.add(ok ? 'ok' : 'bad');
     });
   }
   document.addEventListener('click', e => {
