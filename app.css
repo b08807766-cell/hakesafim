@@ -630,3 +630,11 @@ label.chip-btn { cursor: pointer; }
 .day-of small { color: var(--muted); font-size: 14px; }
 .day-of__bar { height: 6px; border-radius: 99px; background: var(--line); margin-top: 8px; overflow: hidden; }
 .day-of__bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+
+/* חייבים לנו / לא נספר */
+.txr--skip { opacity: .62; }
+.txr--skip .txr__amt { text-decoration: line-through; text-decoration-thickness: 1px; }
+.txr__tag { font-style: normal; background: var(--line); color: var(--text); border-radius: 6px; padding: 1px 7px; font-size: 13px; }
+.ow-form .btn { width: 100%; margin-top: 6px; }
+.ow-form select { width: 100%; }
+.ow-row-end { display: flex; align-items: center; gap: 8px; }

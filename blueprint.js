@@ -31,6 +31,8 @@ window.BLUEPRINT = {
           { v: 'הוצאה', color: 'orange' }, { v: 'הכנסה', color: 'green' }
         ] },
         { id: 'category', label: 'קטגוריה', type: 'relation', table: 'categories' },
+        { id: 'count', label: 'איך לספור', type: 'select', options: ['רגיל', 'לא נספר', 'חייבים לנו', 'החזר שקיבלנו'] },
+        { id: 'owed_by', label: 'ממי / בשביל מה (לחייבים לנו)', type: 'text' },
         { id: 'date', label: 'תאריך', type: 'date', required: true },
         { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'בנק', 'כרטיס אשראי', 'צילום קבלה', 'טלפון', 'ידני'] },
         { id: 'who', label: 'מי', type: 'select', options: ['אהרן', 'אשתי'] },
