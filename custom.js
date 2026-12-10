@@ -114,6 +114,7 @@
       </section>
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
+      ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.balance; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
       ${warnHtml}
       ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה · למיון מהיר</a>` : ''}
 
