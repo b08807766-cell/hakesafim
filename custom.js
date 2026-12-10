@@ -17,9 +17,10 @@
   const label = k => {
     if (!k) return '';
     const [y, m] = k.split('-').map(Number);
-    if (start() === 1) return `${MONTHS[m - 1]} ${y}`;
+    // בספרות, כדי שיהיה ברור מאיזה תאריך עד איזה תאריך
+    if (start() === 1) return `${m}/${y}`;
     const r = range(k);
-    return `${r.from.getDate()} ב${MONTHS[r.from.getMonth()]} – ${r.to.getDate()} ב${MONTHS[r.to.getMonth()]}`;
+    return `${r.from.getDate()}/${r.from.getMonth() + 1} עד ${r.to.getDate()}/${r.to.getMonth() + 1}`;
   };
   const now = () => key(new Date());
   const daysLeft = () => { const r = range(now()); const t = new Date(new Date().toDateString()); return Math.round((r.to - t) / 864e5); };
