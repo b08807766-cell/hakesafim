@@ -13,7 +13,7 @@ window.BLUEPRINT = {
   brand: { accent: '', logo: '' },
   navTables: 1,
   cloudSeed: ['categories', 'yearly'],
-  extraNav: [{ view: 'budget', label: 'תקציב', icon: 'chart' }],
+  extraNav: [{ view: 'budget', label: 'תקציב', icon: 'chart' }, { view: 'maaser', label: 'מעשר', icon: 'coins' }],
 
   roles: [
     { id: 'owner', label: 'אהרן', can: 'רואה ועורך הכל, מחבר את הבנק ואת הבוט' },
