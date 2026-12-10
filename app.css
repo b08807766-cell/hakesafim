@@ -605,3 +605,11 @@ label.chip-btn { cursor: pointer; }
 .mz-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 10px; }
 .mz-chk { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 15px; }
 .mz-chk input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
+.mz-pay { margin-top: 14px; }
+.mz-pay__row { display: flex; gap: 10px; margin-top: 10px; }
+.mz-pay__amt { flex: 1; position: relative; }
+.mz-pay__amt input { width: 100%; height: 50px; padding: 0 14px 0 34px; font: inherit; font-size: 20px; font-weight: 700; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface, #fff); color: var(--text); }
+.mz-pay__amt span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 700; }
+.mz-pay__row .btn { height: 50px; flex: none; }
+.mz-pay__quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

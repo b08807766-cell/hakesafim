@@ -886,6 +886,16 @@ document.addEventListener('click', async e => {
         <b><span class="ltr">${fmt(balance)}</span></b>
         <p>מחושב מ${h.esc(P.label(start))} עד היום · ${c.pct}% מההכנסות, פחות מה שכבר ניתן</p>
       </section>
+      ${c.give.length ? `<form class="card fin-card mz-pay" data-mz-pay>
+        <h3>הפרשתי</h3>
+        <p class="muted">רושמים כמה הפרשת. אפשר את כל הסכום, ואפשר רק חלק.</p>
+        <div class="mz-pay__row">
+          <div class="mz-pay__amt"><input type="number" inputmode="decimal" min="1" step="any" dir="ltr" name="amt" value="${balance > 0.5 ? Math.round(balance) : ''}" placeholder="סכום" aria-label="הסכום שהפרשת"><span>₪</span></div>
+          <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
+        </div>
+        ${balance > 0.5 ? `<div class="mz-pay__quick"><button type="button" class="chip-btn" data-mz-amt="${Math.round(balance)}">הכל (${fmt(balance)})</button><button type="button" class="chip-btn" data-mz-amt="${Math.round(balance / 2)}">חצי</button><button type="button" class="chip-btn" data-mz-amt="100">100 ₪</button></div>` : ''}
+        ${c.give.length > 1 ? `<div class="f" style="margin-top:10px"><label for="mz-cat">לאיזו קטגוריה</label><select id="mz-cat" name="cat">${c.give.map(id => `<option value="${h.esc(id)}">${h.esc(catName(id))}</option>`).join('')}</select></div>` : `<input type="hidden" name="cat" value="${h.esc(c.give[0])}">`}
+      </form>` : ''}
       <div class="month-pick">
         <a class="btn btn--ghost btn--sm" href="#/x/maaser?m=${P.shift(key, -1)}">החודש הקודם</a>
         <b>${h.esc(P.label(key))}</b>
@@ -915,6 +925,27 @@ document.addEventListener('click', async e => {
         <div class="f"><label for="mz-start">מתחילים לחשב מ-</label><select id="mz-start" data-mz="start"><option value="">החודש הראשון שיש בו נתונים</option>${allKeys.concat(Array.from({ length: 12 }, (_, i) => P.shift(allKeys[0] || P.now(), -12 + i))).filter((v, i, a) => a.indexOf(v) === i).sort().map(k => `<option value="${k}"${c.start === k ? ' selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select></div>
         <div class="f"><label for="mz-open">יתרה מלפני כן (כמה נשאר להפריש מהעבר)</label><input id="mz-open" data-mz="opening" type="number" inputmode="decimal" dir="ltr" value="${c.opening || ''}" placeholder="0"></div>
       </section>`;
+  });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-mz-amt]');
+    if (!b) return;
+    const f = b.closest('form'); f.amt.value = b.dataset.mzAmt; f.amt.focus();
+  });
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-mz-pay]');
+    if (!f) return;
+    e.preventDefault();
+    const h = LazyApp.helpers;
+    const amount = Math.round(num(f.amt.value) * 100) / 100;
+    if (!(amount > 0)) { h.toast('צריך לרשום סכום'); return; }
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const pct = cfg(h).pct;
+      await h.save('tx', { desc: pct === 20 ? 'הפרשת חומש' : 'הפרשת מעשר', amount, kind: 'הוצאה', category: f.cat.value, date: new Date().toLocaleDateString('sv-SE'), source: 'ידני' });
+      h.toast(`נרשם: הפרשת ${fmt(amount)}`);
+      h.render();
+    } catch (err) { btn.disabled = false; h.toast('הרישום נכשל'); }
   });
 
   document.addEventListener('change', async e => {
