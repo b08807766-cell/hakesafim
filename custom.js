@@ -880,6 +880,12 @@ document.addEventListener('click', async e => {
     const chk = (list, sel, kind) => list.map(x => `<label class="mz-chk"><input type="checkbox" data-mz="${kind}" value="${h.esc(x.id)}"${sel.includes(x.id) ? ' checked' : ''}><span>${h.esc(x.name)}</span></label>`).join('');
     const isNow = key === P.now();
     const allKeys = months.map(x => x.k);
+    const toOf = r => String(r.recipient || '').trim() || String(r.desc || '').replace(/^הפרשת (מעשר|חומש)\s*[:–-]?\s*/, '').trim() || 'לא נרשם למי';
+    const allGive = months.flatMap(x => x.giveTx);
+    const recipients = [...new Set(allGive.map(r => String(r.recipient || '').trim()).filter(Boolean))].slice(0, 40);
+    const byTo = {};
+    for (const r of allGive) byTo[toOf(r)] = (byTo[toOf(r)] || 0) + num(r.amount);
+    const histMonths = months.filter(x => x.giveTx.length).reverse();
     return `${h.top('מעשר', `${c.pct === 20 ? 'חומש' : 'מעשר'} מההכנסות`, '#/')}
       <section class="fin-hero" aria-label="יתרת מעשר">
         <small>${balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש'}</small>
@@ -888,7 +894,8 @@ document.addEventListener('click', async e => {
       </section>
       ${c.give.length ? `<form class="card fin-card mz-pay" data-mz-pay>
         <h3>הפרשתי</h3>
-        <p class="muted">רושמים כמה הפרשת. אפשר את כל הסכום, ואפשר רק חלק.</p>
+        <p class="muted">רושמים למי נתת וכמה. אפשר את כל הסכום, ואפשר רק חלק.</p>
+        <div class="f" style="margin-top:10px"><label for="mz-to">למי נתתי</label><input id="mz-to" name="to" list="mz-to-list" autocomplete="off" placeholder="למשל: קופת העיר, ישיבה, משפחה נזקקת"><datalist id="mz-to-list">${recipients.map(n => `<option value="${h.esc(n)}">`).join('')}</datalist></div>
         <div class="mz-pay__row">
           <div class="mz-pay__amt"><input type="number" inputmode="decimal" min="1" step="any" dir="ltr" name="amt" value="${balance > 0.5 ? Math.round(balance) : ''}" placeholder="סכום" aria-label="הסכום שהפרשת"><span>₪</span></div>
           <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
@@ -915,14 +922,22 @@ document.addEventListener('click', async e => {
         ${months.slice().reverse().slice(0, 12).map(x => `<tr${x.k === key ? ' class="sum"' : ''}><td><a href="#/x/maaser?m=${x.k}">${h.esc(P.label(x.k))}</a></td><td class="n">${fmt(x.due)}</td><td class="n">${fmt(x.given)}</td><td class="n" style="color:${x.balance > 0.5 ? 'var(--c-red)' : 'var(--c-green)'}">${x.balance < -0.5 ? '−' : ''}${fmt(x.balance)}</td></tr>`).join('')}
         </tbody></table>
       </section>
+      <section class="card fin-card"><h3>למי הפרשתי</h3>
+        ${histMonths.length ? histMonths.map((x, i) => `<details class="mz-hist"${i === 0 ? ' open' : ''}><summary><b>${h.esc(P.label(x.k))}</b><span class="ltr">${fmt(x.given)}</span></summary>
+          ${x.giveTx.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(toOf(r))}</b><small>${h.esc(String(r.date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/'))} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${fmt(r.amount)}</b></a>`).join('')}
+        </details>`).join('') : '<div class="empty">עוד לא נרשמו הפרשות</div>'}
+        ${Object.keys(byTo).length > 1 ? `<h4 class="pc-h">סך הכל לכל מקבל</h4><table class="grp-table"><tbody>${Object.entries(byTo).sort((a, b) => b[1] - a[1]).map(([n, v]) => `<tr><td>${h.esc(n)}</td><td class="n">${fmt(v)}</td></tr>`).join('')}</tbody></table>` : ''}
+      </section>
       <section class="card fin-card"><h3>ההכנסות שנספרו (${m.incTx.length})</h3>${m.incTx.length ? m.incTx.map(row).join('') : '<div class="empty">אין הכנסות בחודש הזה</div>'}</section>
-      <section class="card fin-card"><h3>מה שניתן (${m.giveTx.length})</h3>${m.giveTx.length ? m.giveTx.map(row).join('') : '<div class="empty">לא נרשם מעשר בחודש הזה</div>'}</section>
 
       <section class="card set"><h3>הגדרות המעשר</h3>
         <div class="f"><label for="mz-pct">כמה מפרישים</label><select id="mz-pct" data-mz="pct"><option value="10"${c.pct === 10 ? ' selected' : ''}>מעשר: 10%</option><option value="20"${c.pct === 20 ? ' selected' : ''}>חומש: 20%</option></select></div>
         <h4 class="pc-h">אילו הכנסות נכללות</h4><div class="mz-list">${chk(c.incCats, c.inc, 'inc') || '<p class="muted">אין קטגוריות הכנסה</p>'}</div>
         <h4 class="pc-h">אילו הוצאות נחשבות כמעשר שניתן</h4><p class="muted">למשל: מעשר, צדקה, תרומות. סמן כל הוצאה שאתה מחשיב ככסף מעשר.</p><div class="mz-list">${chk(c.expCats, c.give, 'give')}</div>
         <div class="f"><label for="mz-start">מתחילים לחשב מ-</label><select id="mz-start" data-mz="start"><option value="">החודש הראשון שיש בו נתונים</option>${allKeys.concat(Array.from({ length: 12 }, (_, i) => P.shift(allKeys[0] || P.now(), -12 + i))).filter((v, i, a) => a.indexOf(v) === i).sort().map(k => `<option value="${k}"${c.start === k ? ' selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select></div>
+        <h4 class="pc-h">מייל נוסף</h4><p class="muted">המיילים מגיעים ל-b08807766@gmail.com. אפשר להוסיף עוד מייל, למשל של אשתך, ולבחור אילו מיילים יגיעו גם אליו.</p>
+        <div class="f"><label for="mz-mail">המייל הנוסף</label><input id="mz-mail" data-mail="addr" type="email" dir="ltr" inputmode="email" value="${h.esc(h.settings.mail_extra || '')}" placeholder="name@gmail.com"></div>
+        <div class="mz-list">${[['maaser', 'מעשר ותזכורות'], ['monthly', 'סיכום חודשי'], ['weekly', 'סיכום שבועי']].map(([k, n]) => `<label class="mz-chk"><input type="checkbox" data-mail="kind" value="${k}"${(Array.isArray(h.settings.mail_extra_kinds) ? h.settings.mail_extra_kinds : ['maaser']).includes(k) ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>
         <div class="f"><label for="mz-open">יתרה מלפני כן (כמה נשאר להפריש מהעבר)</label><input id="mz-open" data-mz="opening" type="number" inputmode="decimal" dir="ltr" value="${c.opening || ''}" placeholder="0"></div>
       </section>`;
   });
@@ -942,13 +957,30 @@ document.addEventListener('click', async e => {
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
     try {
       const pct = cfg(h).pct;
-      await h.save('tx', { desc: pct === 20 ? 'הפרשת חומש' : 'הפרשת מעשר', amount, kind: 'הוצאה', category: f.cat.value, date: new Date().toLocaleDateString('sv-SE'), source: 'ידני' });
-      h.toast(`נרשם: הפרשת ${fmt(amount)}`);
+      const to = String(f.to.value || '').trim().slice(0, 80);
+      const word = pct === 20 ? 'חומש' : 'מעשר';
+      await h.save('tx', { desc: to ? `${word}: ${to}` : `הפרשת ${word}`, recipient: to, amount, kind: 'הוצאה', category: f.cat.value, date: new Date().toLocaleDateString('sv-SE'), source: 'ידני' });
+      h.toast(`נרשם: ${fmt(amount)}${to ? ' ל' + to : ''}`);
       h.render();
     } catch (err) { btn.disabled = false; h.toast('הרישום נכשל'); }
   });
 
   document.addEventListener('change', async e => {
+    const ml = e.target.closest('[data-mail]');
+    if (ml) {
+      const h = LazyApp.helpers;
+      if (ml.dataset.mail === 'addr') {
+        const v = ml.value.trim();
+        if (v && !/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(v)) { h.toast('כתובת מייל לא תקינה'); return; }
+        await LazyApp.saveSettings({ mail_extra: v });
+      } else {
+        const cur = new Set(Array.isArray(h.settings.mail_extra_kinds) ? h.settings.mail_extra_kinds : ['maaser']);
+        ml.checked ? cur.add(ml.value) : cur.delete(ml.value);
+        await LazyApp.saveSettings({ mail_extra_kinds: [...cur] });
+      }
+      h.toast('נשמר');
+      return;
+    }
     const el = e.target.closest('[data-mz]');
     if (!el) return;
     const h = LazyApp.helpers;

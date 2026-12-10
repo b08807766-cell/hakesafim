@@ -613,3 +613,12 @@ label.chip-btn { cursor: pointer; }
 .mz-pay__amt span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 700; }
 .mz-pay__row .btn { height: 50px; flex: none; }
 .mz-pay__quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.mz-hist { border-bottom: 1px solid var(--line); }
+.mz-hist:last-of-type { border-bottom: 0; }
+.mz-hist summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; font-size: 15.5px; list-style: none; }
+.mz-hist summary::-webkit-details-marker { display: none; }
+.mz-hist summary::before { content: '‹'; color: var(--muted); font-size: 20px; transition: transform .2s; margin-inline-end: 4px; }
+.mz-hist[open] summary::before { transform: rotate(-90deg); }
+.mz-hist summary b { flex: 1; }
+.mz-hist .sum-tx { padding-inline-start: 18px; }
