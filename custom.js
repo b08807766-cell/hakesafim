@@ -106,6 +106,7 @@
     const net = d.earned - d.spent;
     return `${h.top(h.settings.name || BLUEPRINT.name)}
       <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
+      ${(() => { const r = P.range(key); const total = Math.round((r.to - r.from) / 864e5) + 1; const day = Math.min(total, Math.round((new Date(now.toDateString()) - r.from) / 864e5) + 1); return `<div class="day-of" aria-label="איפה אנחנו בחודש"><div><b>היום יום ${day} מתוך ${total} בחודש</b><small>החודש: ${h.esc(P.label(key))}</small></div><div class="day-of__bar"><i style="width:${Math.round(day / total * 100)}%"></i></div></div>`; })()}
 
       <section class="fin-hero" aria-label="נשאר להוציא החודש">
         <small>${left >= 0 ? 'נשאר להוציא החודש' : 'חרגנו מהתקציב החודש ב'}</small>
