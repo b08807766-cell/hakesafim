@@ -24,7 +24,21 @@
   };
   const now = () => key(new Date());
   const daysLeft = () => { const r = range(now()); const t = new Date(new Date().toDateString()); return Math.round((r.to - t) / 864e5); };
-  LazyApp.period = { start, key, shift, label, now, range, daysLeft };
+  // לאיזה חודש שייכת תנועה: הכנסה שנכנסת כמה ימים לפני תחילת החודש נספרת בחודש הבא; ואפשר לקבוע ידנית
+  const early = () => { const v = (LazyApp.helpers.settings || {}).early_income_days; return v == null || v === '' ? 3 : Math.max(0, Math.min(9, +v || 0)); };
+  const txKey = r => {
+    const d = String((r && (r.date || r.created_at)) || '').slice(0, 10);
+    const k = key(d);
+    if (!k) return '';
+    if (r.month_shift === 'לחודש הבא') return shift(k, 1);
+    if (r.month_shift === 'לחודש הקודם') return shift(k, -1);
+    if (r.kind === 'הכנסה' && early() > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + early());
+      if (key(x.toLocaleDateString('sv-SE')) !== k) return shift(k, 1);
+    }
+    return k;
+  };
+  LazyApp.period = { start, key, shift, label, now, range, daysLeft, txKey, early };
   // תנועות שלא נספרות בתקציב, בהכנסות ובמעשר: "לא נספר", "חייבים לנו", "החזר שקיבלנו"
   LazyApp.counted = r => !['לא נספר', 'חייבים לנו', 'החזר שקיבלנו'].includes(r && r.count);
 })();
@@ -45,7 +59,7 @@
 
   function monthData(h, key) {
     const cats = h.rows.categories || [];
-    const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && P.key(r.date || r.created_at) === key);
+    const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && P.txKey(r) === key);
     const spentBy = {};
     let spent = 0, earned = 0, unsorted = 0;
     for (const r of tx) {
@@ -119,6 +133,7 @@
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
       ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.balance; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
+      ${LazyApp.passCard ? LazyApp.passCard(h) : ''}
       ${(() => { const o = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0; return o > 0.5 ? `<a class="sum-ready" href="#/x/owed">${h.icon('wallet')}<span><b>חייבים לנו: ${h.money(o)}</b><small>הוצאות שעוד לא הוחזרו</small></span></a>` : ''; })()}
       ${warnHtml}
       ${d.unsorted ? `<a class="alert-line" href="#/x/sort">${h.icon('clock')}${d.unsorted} ${d.unsorted === 1 ? 'תנועה מחכה' : 'תנועות מחכות'} לקטגוריה · למיון מהיר</a>` : ''}
@@ -428,6 +443,8 @@
       <section class="card set"><h3>תחילת החודש</h3>
         <p class="muted">מאיזה יום בחודש סופרים את התקציב (למשל לפי יום המשכורת). מסך הבית, התקציב, ההתראות והתנועות יתחלקו לפי היום הזה.</p>
         <div class="f"><label for="mstart">החודש מתחיל ב-</label><select id="mstart" data-mstart>${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${d === (+h.settings.month_start || 1) ? ' selected' : ''}>${d} לחודש${d === 1 ? ' (רגיל)' : ''}</option>`).join('')}</select></div>
+        <div class="f"><label for="early">הכנסה שנכנסת קצת לפני תחילת החודש</label><select id="early" data-early>${[0, 1, 2, 3, 4, 5, 7].map(d => `<option value="${d}"${d === LazyApp.period.early() ? ' selected' : ''}>${d === 0 ? 'נספרת לפי התאריך שלה' : `עד ${d} ימים לפני: נספרת בחודש הבא`}</option>`).join('')}</select></div>
+        <p class="muted">למשל: משכורת שנכנסה ב-8 לחודש נספרת בחודש שמתחיל ב-10. אפשר גם לשנות חודש לתנועה אחת, בעריכה שלה, בשדה "שייך לחודש".</p>
       </section>
       <section class="card set"><h3>חיבור לבנק ולאשראי</h3>
         <p class="muted">${sync ? `עודכן לאחרונה ${esc(h.relDay(sync))} בשעה ${esc(new Date(sync).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }))}.` : 'עוד לא חובר. החיבור רץ מהמחשב שלך, והסיסמה של הבנק לא יוצאת ממנו.'}</p>
@@ -478,6 +495,8 @@
       h.render();
       return;
     }
+    const ea = e.target.closest('[data-early]');
+    if (ea) { await LazyApp.saveSettings({ early_income_days: +ea.value }); h.toast('נשמר'); h.render(); return; }
     const ms = e.target.closest('[data-mstart]');
     if (ms) { await LazyApp.saveSettings({ month_start: +ms.value || 1, alerted: null }); h.toast(`נשמר. החודש מתחיל עכשיו ב-${ms.value} לחודש`); return; }
     const w = e.target.closest('[data-wa]');
@@ -529,7 +548,7 @@
       const text = [r.desc, cat, r.notes, r.account].filter(Boolean).join(' ').toLowerCase();
       return `<a class="txr ${inc ? 'inc' : 'exp'}${LazyApp.counted(r) ? '' : ' txr--skip'}" href="#/t/tx/${h.esc(r.id)}" data-k="${inc ? 'הכנסה' : 'הוצאה'}" data-t="${h.esc(text)}">
         <span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span>
-        <span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${!LazyApp.counted(r) ? `<i class="txr__tag">${h.esc(r.count)}${r.owed_by ? ': ' + h.esc(r.owed_by) : ''}</i>` : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${r.source ? ' · ' + h.esc(r.source) : ''}</small></span>
+        <span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${!LazyApp.counted(r) ? `<i class="txr__tag">${h.esc(r.count)}${r.owed_by ? ': ' + h.esc(r.owed_by) : ''}</i>` : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${r.source ? ' · ' + h.esc(r.source) : ''}${LazyApp.counted(r) && LazyApp.period.txKey(r) !== LazyApp.period.key(dateOf(r)) ? ` · <i class="txr__tag">נספר ב-${h.esc(LazyApp.period.label(LazyApp.period.txKey(r)))}</i>` : ''}</small></span>
         <span class="txr__amt ltr">${inc ? '+' : '−'}${fmt(+r.amount || 0)}</span>${r.ext_id ? '' : `<button type="button" class="txr__del" data-txdel="${h.esc(r.id)}" aria-label="מחיקה">${h.icon('trash')}</button>`}</a>`;
     };
     const body = months.map(m => {
@@ -770,7 +789,7 @@
   'use strict';
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const num = v => +v || 0;
-  const ymOf = r => LazyApp.period.key(r.date || r.created_at);
+  const ymOf = r => LazyApp.period.txKey(r);
   const now = () => LazyApp.period.now();
   const label = k => LazyApp.period.label(k);
   const shift = (k, n) => LazyApp.period.shift(k, n);
@@ -858,7 +877,7 @@ document.addEventListener('click', async e => {
     const by = {};
     const mk = k => by[k] || (by[k] = { k, income: 0, given: 0, incTx: [], giveTx: [] });
     for (const r of h.rows.tx || []) {
-      const k = P.key(r.date || r.created_at);
+      const k = P.txKey(r);
       if (!k || !LazyApp.counted(r)) continue;
       if (r.kind === 'הכנסה' && inc.has(r.category)) { const m = mk(k); m.income += num(r.amount); m.incTx.push(r); }
       else if (r.kind !== 'הכנסה' && give.has(r.category)) { const m = mk(k); m.given += num(r.amount); m.giveTx.push(r); }
@@ -1029,6 +1048,28 @@ document.addEventListener('click', async e => {
     return Object.values(g).map(x => ({ ...x, open: x.out - x.back })).sort((a, b) => b.open - a.open);
   }
   LazyApp.owedOpen = h => groups(h).reduce((s, x) => s + Math.max(0, x.open), 0);
+  // זיהוי כסף שרק עבר דרככם: נכנס ויצא אותו סכום בדיוק, בהפרש של עד יומיים
+  LazyApp.passPairs = h => {
+    const no = new Set((h.settings.passthru_no || []).map(String));
+    const since = new Date(Date.now() - 45 * 864e5).toLocaleDateString('sv-SE');
+    const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && num(r.amount) >= 50 && dateOf(r) >= since && !r.month_shift);
+    const ins = tx.filter(r => r.kind === 'הכנסה'), outs = tx.filter(r => r.kind !== 'הכנסה');
+    const used = new Set(), pairs = [];
+    for (const i of ins) for (const o of outs) {
+      if (used.has(i.id) || used.has(o.id) || Math.abs(num(i.amount) - num(o.amount)) > 0.009) continue;
+      if (Math.abs(Date.parse(dateOf(i)) - Date.parse(dateOf(o))) > 2 * 864e5 || no.has(i.id + '|' + o.id)) continue;
+      used.add(i.id); used.add(o.id); pairs.push({ i, o });
+    }
+    return pairs;
+  };
+  LazyApp.passCard = h => {
+    const p = LazyApp.passPairs(h)[0];
+    if (!p) return '';
+    const t = r => `${h.esc((r.desc || 'בלי תיאור').slice(0, 30))} · ${h.esc(dm(r))}`;
+    return `<section class="card fin-card ow-pass"><b>נראה שכסף רק עבר דרכך?</b>
+      <p>נכנס ${fmt(p.i.amount)} (${t(p.i)})<br>ויצא ${fmt(p.o.amount)} (${t(p.o)})</p>
+      <div class="ow-pass__btns"><button type="button" class="btn btn--primary btn--sm" data-pass-yes="${h.esc(p.i.id)}|${h.esc(p.o.id)}">כן, לא לספור</button><button type="button" class="btn btn--ghost btn--sm" data-pass-no="${h.esc(p.i.id)}|${h.esc(p.o.id)}">לא, זה אמיתי</button></div></section>`;
+  };
 
   LazyApp.view('owed', (params, h) => {
     const gs = groups(h);
@@ -1045,6 +1086,7 @@ document.addEventListener('click', async e => {
       ${x.rows.sort((a, b) => dateOf(b).localeCompare(dateOf(a))).map(line).join('')}</details>`;
     const skipMonth = (h.rows.tx || []).filter(r => r.count === 'לא נספר' && P.key(dateOf(r)) === P.now());
     return `${h.top('חייבים לנו', 'כסף שהוצאתם ויחזירו לכם', '#/')}
+      ${LazyApp.passCard(h)}
       <section class="fin-hero"><small>${total > 0.5 ? 'סך הכל חייבים לכם' : 'אף אחד לא חייב לכם כרגע'}</small><b><span class="ltr">${fmt(total)}</span></b>
         <p>ההוצאות וההחזרים האלה לא נספרים בתקציב, בהכנסות ובמעשר</p></section>
 
@@ -1090,6 +1132,16 @@ document.addEventListener('click', async e => {
     } catch (err) { h.toast('השמירה נכשלה'); }
   });
   document.addEventListener('click', async e => {
+    const y = e.target.closest('[data-pass-yes],[data-pass-no]');
+    if (y) {
+      const h = LazyApp.helpers;
+      const [i, o] = (y.dataset.passYes || y.dataset.passNo).split('|');
+      y.disabled = true;
+      if (y.dataset.passYes) { await setCount(i, 'לא נספר', null); await setCount(o, 'לא נספר', null); h.toast('סומן: לא נספר'); }
+      else { await LazyApp.saveSettings({ passthru_no: [...(h.settings.passthru_no || []), i + '|' + o].slice(-300) }); h.toast('בסדר, זה נשאר'); }
+      h.render();
+      return;
+    }
     const b = e.target.closest('[data-ow-undo]');
     if (!b) return;
     await setCount(b.dataset.owUndo, 'רגיל', null);

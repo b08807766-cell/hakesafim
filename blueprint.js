@@ -33,6 +33,7 @@ window.BLUEPRINT = {
         { id: 'category', label: 'קטגוריה', type: 'relation', table: 'categories' },
         { id: 'count', label: 'איך לספור', type: 'select', options: ['רגיל', 'לא נספר', 'חייבים לנו', 'החזר שקיבלנו'] },
         { id: 'owed_by', label: 'ממי / בשביל מה (לחייבים לנו)', type: 'text' },
+        { id: 'month_shift', label: 'שייך לחודש', type: 'select', options: ['לפי התאריך', 'לחודש הבא', 'לחודש הקודם'] },
         { id: 'date', label: 'תאריך', type: 'date', required: true },
         { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'בנק', 'כרטיס אשראי', 'צילום קבלה', 'טלפון', 'ידני'] },
         { id: 'who', label: 'מי', type: 'select', options: ['אהרן', 'אשתי'] },

@@ -638,3 +638,7 @@ label.chip-btn { cursor: pointer; }
 .ow-form .btn { width: 100%; margin-top: 6px; }
 .ow-form select { width: 100%; }
 .ow-row-end { display: flex; align-items: center; gap: 8px; }
+
+.ow-pass { border: 1.5px solid var(--accent); margin-bottom: 12px; }
+.ow-pass p { margin: 6px 0 10px; font-size: 15px; line-height: 1.6; }
+.ow-pass__btns { display: flex; gap: 8px; flex-wrap: wrap; }
