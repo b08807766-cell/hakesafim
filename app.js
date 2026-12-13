@@ -18,6 +18,7 @@
   const root = document.getElementById('app');
 
   const THEMES = {
+    'lime-glass': { label: 'כהה וזוהר', sw: ['#2C303D', '#3A4052', '#F3F5FA', '#C6F432'] },
     'noir': { label: 'שחור וזהב', sw: ['#0B0B0D', '#141417', '#F2EDE3', '#C9A45C'] },
     'mint-finance': { label: 'מנטה פיננסי', sw: ['#E8F5F6', '#FFFFFF', '#0F2A3D', '#0FA3B8'] },
     'clean-pro': { label: 'נקי ומקצועי', sw: ['#F4F5F7', '#FFFFFF', '#111827', '#2563EB'] },
@@ -788,6 +789,11 @@
     // מעבר חד פעמי לעיצוב שחור וזהב שנבחר (העיצוב הקודם נשמר בהגדרות מההתחלה)
     if (!DB.settings.noirV1) {
       Object.assign(DB.settings, { theme: 'noir', accent: '', noirV1: 1 });
+      if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
+    }
+    // מעבר חד פעמי לעיצוב "כהה וזוהר" (אפשר לחזור לעיצוב הקודם בהגדרות, בחלק "עיצוב")
+    if (!DB.settings.glassV1) {
+      Object.assign(DB.settings, { theme_before_glass: DB.settings.themeV2 ? DB.settings.theme : (BP.style === 'lime-glass' ? 'mint-finance' : BP.style), theme: 'lime-glass', themeV2: 1, accent: '', glassV1: 1 });
       if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
     }
   }
