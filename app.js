@@ -791,9 +791,9 @@
       Object.assign(DB.settings, { theme: 'noir', accent: '', noirV1: 1 });
       if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
     }
-    // מעבר חד פעמי לעיצוב "כהה וזוהר" (אפשר לחזור לעיצוב הקודם בהגדרות, בחלק "עיצוב")
-    if (!DB.settings.glassV1) {
-      Object.assign(DB.settings, { theme_before_glass: DB.settings.themeV2 ? DB.settings.theme : (BP.style === 'lime-glass' ? 'mint-finance' : BP.style), theme: 'lime-glass', themeV2: 1, accent: '', glassV1: 1 });
+    // חזרה לעיצוב שחור וזהב אחרי ניסיון העיצוב הכהה והזוהר
+    if (DB.settings.theme === 'lime-glass' && !DB.settings.glassUndo) {
+      Object.assign(DB.settings, { theme: 'noir', glassUndo: 1 });
       if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
     }
   }

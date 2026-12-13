@@ -6,7 +6,7 @@ window.BLUEPRINT = {
   name: 'הכספים שלנו',
   purpose: 'יודעים כל יום כמה נשאר להוציא החודש, מה נכנס ומה יצא, ואיזה חג מתקרב. קבלות נשלחות בוואטסאפ, והבנק מתעדכן לבד כל בוקר.',
   owner: '',
-  style: 'lime-glass',
+  style: 'mint-finance',
   styleOptions: ['mint-finance', 'noir', 'clean-pro'],
   styleAccents: { 'clean-pro': '#0FA3B8', 'bold-dark': '#0BB8F4' },
   brand: { accent: '', logo: '' },
