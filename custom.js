@@ -1229,12 +1229,12 @@ document.addEventListener('click', async e => {
 })();
 
 // ---------- מסך התנועות בבנייה החדשה (לפי הסרטון): סיכום למעלה, סינון, לשוניות, רשימה וכרטיס פרטים ----------
-// בינתיים רק בתצוגה מקדימה, או כשנכנסים עם ?v2=1 (וחוזרים עם ?v2=0)
+// פעיל לכולם. אפשר לכבות במכשיר עם ?v2=0 ולהדליק שוב עם ?v2=1
 (function () {
   'use strict';
   const sp = new URLSearchParams(location.search);
-  try { if (sp.get('v2') === '1') localStorage.txV2 = '1'; if (sp.get('v2') === '0') localStorage.removeItem('txV2'); } catch (e) {}
-  const V2 = sp.has('preview') || (() => { try { return localStorage.txV2 === '1'; } catch (e) { return false; } })();
+  try { if (sp.get('v2') === '0') localStorage.txV2Off = '1'; if (sp.get('v2') === '1') localStorage.removeItem('txV2Off'); } catch (e) {}
+  const V2 = (() => { try { return localStorage.txV2Off !== '1'; } catch (e) { return true; } })();
   LazyApp.v2on = V2;
   if (!V2) return;
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
