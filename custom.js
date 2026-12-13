@@ -207,7 +207,18 @@
     const incNow = sumNow(d.incCats) + d.yearlyInc / 12, incTarget = sumTarget(d.incCats) + d.yearlyInc / 12;
     const expNow = sumNow(d.expCats) + d.yearlyExp / 12, expTarget = sumTarget(d.expCats) + d.yearlyExp / 12;
     const line = (label, a, b, strong) => `<tr class="${strong ? 'sum' : ''}"><td>${label}</td><td class="n">${h.money(a) || h.money(0)}</td><td class="n">${h.money(b) || h.money(0)}</td></tr>`;
+    const v2 = LazyApp.v2strip ? LazyApp.v2strip({
+      nums: [['נכנס', d.earned, 'inc'], ['יצא', d.spent], d.budget ? ['נשאר בתקציב', d.budget - d.spent, 'gold'] : ['נשאר', d.earned - d.spent, 'gold']],
+      cap: 'הקטגוריות הגדולות מול התקציב שלהן',
+      bars: d.expCats.map(c => [c.name, d.spentBy[c.id] || 0, budgetOf(c)]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 4),
+      side: { label: !d.budget ? 'יצא החודש (עוד לא הוגדר תקציב)' : d.spent <= d.budget ? 'נשאר להוציא החודש' : 'חרגתם מהתקציב ב', value: d.budget ? d.budget - d.spent : d.spent, tiles: [
+        { b: (d.budget ? Math.round(d.spent / d.budget * 100) : 0) + '%', s: 'מהתקציב נוצל', gold: true },
+        { b: d.expCats.filter(c => budgetOf(c) && (d.spentBy[c.id] || 0) > budgetOf(c)).length, s: 'קטגוריות בחריגה' },
+        { b: d.unsorted, s: 'בלי קטגוריה', href: '#/x/sort' }
+      ] }
+    }) : '';
     return `${h.top('תקציב חודשי', monthLabel(key))}
+      ${v2}
       <div class="month-pick">
         <a class="btn btn--ghost btn--sm" href="#/x/budget?m=${shiftYm(key, -1)}">החודש הקודם</a>
         <b>${monthLabel(key)}</b>
@@ -919,11 +930,20 @@ document.addEventListener('click', async e => {
     for (const r of allGive) byTo[toOf(r)] = (byTo[toOf(r)] || 0) + num(r.amount);
     const histMonths = months.filter(x => x.giveTx.length).reverse();
     return `${h.top('מעשר', `${c.pct === 20 ? 'חומש' : 'מעשר'} מההכנסות`, '#/')}
-      <section class="fin-hero" aria-label="יתרת מעשר">
+      ${LazyApp.v2strip ? LazyApp.v2strip({
+        nums: [['הכנסות', months.reduce((x, y) => x + y.income, 0), 'inc'], ['הופרש', months.reduce((x, y) => x + y.given, 0)], ['נשאר', balance, 'gold']],
+        cap: 'למי הפרשתם הכי הרבה',
+        bars: Object.entries(byTo).sort((x, y) => y[1] - x[1]).slice(0, 4),
+        side: { label: balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש', value: balance, tiles: [
+          { b: c.pct + '%', s: c.pct === 20 ? 'חומש' : 'מעשר', gold: true },
+          { b: months.length, s: 'חודשים בחשבון' },
+          { b: Object.keys(byTo).length, s: 'למי נתתם' }
+        ] }
+      }) : `<section class="fin-hero" aria-label="יתרת מעשר">
         <small>${balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש'}</small>
         <b><span class="ltr">${fmt(balance)}</span></b>
         <p>מחושב מ${h.esc(P.label(start))} עד היום · ${c.pct}% מההכנסות, פחות מה שכבר ניתן</p>
-      </section>
+      </section>`}
       ${c.give.length ? `<form class="card fin-card mz-pay" data-mz-pay>
         <h3>הפרשתי</h3>
         <p class="muted">רושמים למי נתת וכמה. אפשר את כל הסכום, ואפשר רק חלק.</p>
@@ -1206,4 +1226,302 @@ document.addEventListener('click', async e => {
     const r = await call({ action: 'remove', id: b.dataset.frDel });
     if (r.ok) { h.toast('הוסר'); list(document.querySelector('[data-friends]'), r.friends); } else h.toast('ההסרה נכשלה');
   });
+})();
+
+// ---------- מסך התנועות בבנייה החדשה (לפי הסרטון): סיכום למעלה, סינון, לשוניות, רשימה וכרטיס פרטים ----------
+// בינתיים רק בתצוגה מקדימה, או כשנכנסים עם ?v2=1 (וחוזרים עם ?v2=0)
+(function () {
+  'use strict';
+  const sp = new URLSearchParams(location.search);
+  try { if (sp.get('v2') === '1') localStorage.txV2 = '1'; if (sp.get('v2') === '0') localStorage.removeItem('txV2'); } catch (e) {}
+  const V2 = sp.has('preview') || (() => { try { return localStorage.txV2 === '1'; } catch (e) { return false; } })();
+  LazyApp.v2on = V2;
+  if (!V2) return;
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const ui = { tab: 'all', per: '', cat: '', q: '', sel: '' };
+  const dateOf = r => String(r.date || r.created_at || '').slice(0, 10);
+  const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
+  const today = () => new Date().toISOString().slice(0, 10);
+  const dayBig = iso => { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? 'בלי תאריך' : `${d.getDate()} ב${MONTHS[d.getMonth()]}`; };
+  const dayFull = iso => { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? '' : `יום ${DAYS[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`; };
+
+  LazyApp.view('list:tx', (params, h) => {
+    const P = LazyApp.period;
+    const catList = h.rows.categories || [];
+    const cats = Object.fromEntries(catList.map(c => [c.id, c.name]));
+    const all = [...(h.rows.tx || [])].sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    const cur = P.key(today());
+    const pers = [...new Set([cur, ...all.map(r => P.txKey(r)).filter(Boolean)])].sort().reverse();
+    const per = ui.per || cur;
+    const inPer = per === 'all' ? all : all.filter(r => P.txKey(r) === per);
+    const counted = inPer.filter(LazyApp.counted);
+    const inc = counted.filter(r => r.kind === 'הכנסה').reduce((s, r) => s + (+r.amount || 0), 0);
+    const exp = counted.filter(r => r.kind !== 'הכנסה').reduce((s, r) => s + (+r.amount || 0), 0);
+    const left = inc - exp;
+    // לאן הלך הכסף: ארבע הקטגוריות הגדולות
+    const byCat = {};
+    for (const r of counted) if (r.kind !== 'הכנסה') { const k = cats[r.category] || 'בלי קטגוריה'; byCat[k] = (byCat[k] || 0) + (+r.amount || 0); }
+    const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const max = top.length ? top[0][1] : 1;
+    const waiting = inPer.filter(r => !r.category && LazyApp.counted(r)).length;
+    const skipped = inPer.length - counted.length;
+    const perLabel = per === 'all' ? 'כל הזמן' : P.label(per);
+
+    // לשוניות וסינון
+    const tabs = [
+      ['all', 'הכל', inPer.length],
+      ['exp', 'הוצאות', inPer.filter(r => r.kind !== 'הכנסה').length],
+      ['inc', 'הכנסות', inPer.filter(r => r.kind === 'הכנסה').length],
+      ['wait', 'מחכות לקטגוריה', waiting]
+    ];
+    let list = inPer;
+    if (ui.tab === 'exp') list = list.filter(r => r.kind !== 'הכנסה');
+    if (ui.tab === 'inc') list = list.filter(r => r.kind === 'הכנסה');
+    if (ui.tab === 'wait') list = list.filter(r => !r.category && LazyApp.counted(r));
+    if (ui.cat) list = list.filter(r => r.category === ui.cat);
+    const sel = list.find(r => r.id === ui.sel) || (innerWidth >= 1000 ? list[0] : null);
+
+    const row = r => {
+      const isInc = r.kind === 'הכנסה';
+      const cat = cats[r.category] || '';
+      const text = [r.desc, cat, r.notes, r.source, r.who].filter(Boolean).join(' ').toLowerCase();
+      return `<button type="button" class="v2r ${isInc ? 'inc' : 'exp'}${sel && r.id === sel.id ? ' on' : ''}${LazyApp.counted(r) ? '' : ' skip'}" data-v2-sel="${h.esc(r.id)}" data-t="${h.esc(text)}">
+        <span class="v2r__ic">${h.icon(isInc ? 'coins' : 'wallet')}</span>
+        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}</small></span>
+        <span class="v2r__amt ltr">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</span></button>`;
+    };
+
+    const detail = r => {
+      if (!r) return '<div class="v2d v2d--empty">בוחרים תנועה מהרשימה, והפרטים שלה יופיעו כאן.</div>';
+      const isInc = r.kind === 'הכנסה';
+      const cat = cats[r.category] || '';
+      const rows = [
+        ['קטגוריה', cat || 'מחכה לקטגוריה'],
+        ['הגיע מ', r.source],
+        ['מי', r.who],
+        ['איך נספר', LazyApp.counted(r) ? (P.txKey(r) !== P.key(dateOf(r)) ? 'נספר ב-' + P.label(P.txKey(r)) : 'נספר בחודש שלו') : r.count + (r.owed_by ? ': ' + r.owed_by : '')],
+        ['הערות', r.notes]
+      ].filter(x => x[1]);
+      return `<div class="v2d">
+        <div class="v2d__top">
+          <div><small>${h.esc(dayFull(dateOf(r)))}</small><h3>${h.esc(dayBig(dateOf(r)))}</h3></div>
+          <span class="v2d__kind ${isInc ? 'inc' : 'exp'}">${isInc ? 'הכנסה' : 'הוצאה'}</span><button type="button" class="v2d__x" data-v2-close aria-label="סגירה">✕</button>
+        </div>
+        <p class="v2d__desc">${h.esc(r.desc || 'בלי תיאור')}</p>
+        <div class="v2d__amt ltr ${isInc ? 'inc' : ''}">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</div>
+        <dl class="v2d__f">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${h.esc(v)}</dd></div>`).join('')}</dl>
+        ${r.receipt ? `<a class="v2d__img" href="${h.esc(r.receipt)}" target="_blank" rel="noopener"><img src="${h.esc(r.receipt)}" alt="צילום הקבלה"></a>` : ''}
+        <div class="v2d__act">
+          <a class="v2d__main" href="#/t/tx/${h.esc(r.id)}/edit">${h.icon('edit')}עריכה</a>
+          ${!r.category && LazyApp.counted(r) ? `<a class="v2d__btn" href="#/x/sort">${h.icon('list')}למיון</a>` : ''}
+          <a class="v2d__btn" href="#/t/tx/${h.esc(r.id)}">${h.icon('file')}כל הפרטים</a>
+          ${r.ext_id ? '' : `<button type="button" class="v2d__btn v2d__del" data-txdel="${h.esc(r.id)}" aria-label="מחיקה">${h.icon('trash')}</button>`}
+        </div>
+      </div>`;
+    };
+
+    return `${h.top('תנועות', perLabel)}
+      <div class="v2-sum">
+        <section class="v2-card v2-card--main">
+          <div class="v2-nums">
+            <div><small><i class="dot inc"></i>נכנס</small><b class="ltr">${fmt(inc)}</b></div>
+            <div><small><i class="dot"></i>יצא</small><b class="ltr">${fmt(exp)}</b></div>
+            <div><small><i class="dot gold"></i>נשאר</small><b class="ltr ${left < 0 ? 'neg' : ''}">${left < 0 ? '−' : ''}${fmt(Math.abs(left))}</b></div>
+          </div>
+          ${top.length ? `<p class="v2-cap">לאן הלך הכסף, לפי קטגוריה</p>
+          <div class="v2-bars">${top.map(([k, v]) => `<div class="v2-bar"><span>${h.esc(k)}</span><b class="ltr">${fmt(v)}</b><i><em style="width:${Math.max(6, Math.round(v / max * 100))}%"></em></i></div>`).join('')}</div>` : ''}
+        </section>
+        <section class="v2-card v2-card--side">
+          <small>${left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${h.esc(perLabel)}</small>
+          <b class="v2-big ltr">${fmt(Math.abs(left))}</b>
+          <div class="v2-tiles">
+            ${waiting ? `<a class="v2-tile v2-tile--gold" href="#/x/sort"><b>${waiting}</b><small>מחכות לקטגוריה</small></a>` : `<div class="v2-tile v2-tile--gold"><b>${h.icon('check')}</b><small>הכל ממוין</small></div>`}
+            <div class="v2-tile"><b>${inPer.length}</b><small>תנועות</small></div>
+            <div class="v2-tile"><b>${skipped}</b><small>לא נספרו</small></div>
+          </div>
+        </section>
+      </div>
+      <div class="v2-filters">
+        <span class="v2-filters__lbl">סינון</span>
+        <select data-v2-per aria-label="חודש"><option value="all" ${per === 'all' ? 'selected' : ''}>כל הזמן</option>${pers.map(k => `<option value="${k}" ${k === per ? 'selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select>
+        <select data-v2-cat aria-label="קטגוריה"><option value="">כל הקטגוריות</option>${catList.map(c => `<option value="${h.esc(c.id)}" ${c.id === ui.cat ? 'selected' : ''}>${h.esc(c.name)}</option>`).join('')}</select>
+        <div class="search v2-search">${h.icon('search')}<input type="search" data-v2-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
+      </div>
+      <section class="v2-panel">
+        <div class="v2-tabs">${tabs.map(([k, l, n]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-v2-tab="${k}">${l} <em>${n}</em></button>`).join('')}</div>
+        <div class="v2-split">
+          ${sel || innerWidth >= 1000 ? `<aside class="v2-detail" data-v2-detail>${detail(sel)}</aside>` : ''}
+          <div class="v2-list" data-v2-list>${list.map(row).join('') || '<div class="empty"><b>אין כאן תנועות</b>אפשר לבחור חודש אחר או לשונית אחרת.</div>'}</div>
+        </div>
+        <div class="empty" data-v2-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
+      </section>
+      <label class="fab fab--2">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
+      <a class="fab" href="#/t/tx/new">${h.icon('plus')}תנועה חדשה</a>`;
+  });
+
+  function search() {
+    const box = document.querySelector('[data-v2-list]');
+    if (!box) return;
+    const q = ui.q.trim().toLowerCase();
+    let any = false;
+    box.querySelectorAll('.v2r').forEach(a => { const ok = !q || a.dataset.t.includes(q); a.hidden = !ok; any = any || ok; });
+    const none = document.querySelector('[data-v2-none]');
+    if (none) none.hidden = any || !box.querySelector('.v2r');
+  }
+  const rerender = () => LazyApp.helpers.render();
+  document.addEventListener('input', e => { if (e.target.matches('[data-v2-q]')) { ui.q = e.target.value; search(); } });
+  document.addEventListener('change', e => {
+    if (e.target.matches('[data-v2-per]')) { ui.per = e.target.value; ui.sel = ''; rerender(); }
+    if (e.target.matches('[data-v2-cat]')) { ui.cat = e.target.value; ui.sel = ''; rerender(); }
+  });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-v2-tab]');
+    if (t) { ui.tab = t.dataset.v2Tab; ui.sel = ''; rerender(); return; }
+    if (e.target.closest('[data-v2-close]')) { ui.sel = ''; rerender(); return; }
+    const s = e.target.closest('[data-v2-sel]');
+    if (s) {
+      ui.sel = s.dataset.v2Sel; rerender();
+      if (innerWidth < 1000) requestAnimationFrame(() => document.querySelector('[data-v2-detail]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  });
+  new MutationObserver(() => { if (document.querySelector('[data-v2-list]') && ui.q) search(); }).observe(document.getElementById('app') || document.body, { childList: true });
+})();
+
+// ---------- הבנייה החדשה: דוחות, "עוד" עם קופסאות, וסיכום עליון לתקציב ולמעשר ----------
+(function () {
+  'use strict';
+  if (!LazyApp.v2on) return;
+  const P = LazyApp.period;
+  const h0 = LazyApp.helpers;
+  const num = v => (isNaN(+v) ? 0 : +v);
+  const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
+  const sfmt = n => (n < 0 ? '−' : '') + fmt(Math.abs(n));
+  const SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+  const shortOf = k => SHORT[+String(k).split('-')[1] - 1] || k;
+  const esc = s => h0.esc(s);
+  const ui = { per: '', tab: 'exp' };
+
+  // כרטיס סיכום עליון: מספרים גדולים + פסים, וכרטיס צד עם מספר גדול וקופסאות
+  function strip({ nums, cap, bars, side }) {
+    const max = Math.max(1, ...(bars || []).map(b => b[2] || b[1]));
+    return `<div class="v2-sum">
+      <section class="v2-card v2-card--main">
+        <div class="v2-nums">${nums.map(([l, v, dot]) => `<div><small><i class="dot ${dot || ''}"></i>${esc(l)}</small><b class="ltr ${v < 0 ? 'neg' : ''}">${sfmt(v)}</b></div>`).join('')}</div>
+        ${bars && bars.length ? `<p class="v2-cap">${esc(cap)}</p><div class="v2-bars">${bars.map(([l, v, of]) => `<div class="v2-bar"><span>${esc(l)}</span><b class="ltr">${fmt(v)}${of ? ` <small class="muted">מתוך ${fmt(of)}</small>` : ''}</b><i><em class="${of && v > of ? 'over' : ''}" style="width:${Math.max(4, Math.min(100, Math.round(v / (of || max) * 100)))}%"></em></i></div>`).join('')}</div>` : ''}
+      </section>
+      ${side ? `<section class="v2-card v2-card--side">
+        <small>${esc(side.label)}</small>
+        <b class="v2-big ltr">${fmt(Math.abs(side.value))}</b>
+        <div class="v2-tiles">${side.tiles.map(t => `<${t.href ? `a href="${t.href}"` : 'div'} class="v2-tile ${t.gold ? 'v2-tile--gold' : ''}"><b>${t.b}</b><small>${esc(t.s)}</small></${t.href ? 'a' : 'div'}>`).join('')}</div>
+      </section>` : ''}
+    </div>`;
+  }
+  LazyApp.v2strip = strip;
+
+  function per(h, k) {
+    const cats = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c.name]));
+    const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && P.txKey(r) === k);
+    let inc = 0, exp = 0; const incBy = {}, expBy = {}, whoBy = {};
+    for (const r of tx) {
+      const a = num(r.amount), c = cats[r.category] || 'בלי קטגוריה';
+      if (r.kind === 'הכנסה') { inc += a; incBy[c] = (incBy[c] || 0) + a; }
+      else { exp += a; expBy[c] = (expBy[c] || 0) + a; const w = r.who || 'לא צוין'; whoBy[w] = (whoBy[w] || 0) + a; }
+    }
+    return { k, tx, inc, exp, left: inc - exp, incBy, expBy, whoBy };
+  }
+  const sorted = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  function chart(series, opts = {}) {
+    const max = Math.max(1, ...series.flatMap(s => [s.inc, s.exp]));
+    return `<div class="v2-chart ${opts.mini ? 'v2-chart--mini' : ''}">
+      ${opts.mini ? '' : '<div class="v2-chart__leg"><span><i class="inc"></i>נכנס</span><span><i></i>יצא</span></div>'}
+      <div class="v2-chart__cols">${series.map(s => `<div class="v2-chart__col${s.on ? ' on' : ''}"><div class="v2-chart__bars"><i class="inc" style="height:${Math.round(s.inc / max * 100)}%" title="נכנס ${fmt(s.inc)}"></i><i style="height:${Math.round(s.exp / max * 100)}%" title="יצא ${fmt(s.exp)}"></i></div>${opts.mini ? '' : `<small>${shortOf(s.k)}</small>`}</div>`).join('')}</div>
+    </div>`;
+  }
+  const last6 = (h, end) => Array.from({ length: 6 }, (_, i) => per(h, P.shift(end, i - 5)));
+
+  // ---------- דוחות ----------
+  LazyApp.view('reports', (params, h) => {
+    const cur = P.now();
+    const keys = [...new Set([cur, ...(h.rows.tx || []).map(r => P.txKey(r)).filter(Boolean)])].sort().reverse();
+    const k = ui.per || cur;
+    const d = per(h, k);
+    const six = last6(h, k).map(s => ({ ...s, on: s.k === k }));
+    const owner = h.settings.owner || 'אני';
+    const lists = {
+      exp: { t: 'לאן הלך הכסף', rows: sorted(d.expBy), total: d.exp },
+      inc: { t: 'מאיפה נכנס הכסף', rows: sorted(d.incBy), total: d.inc },
+      who: { t: 'מי הוציא', rows: sorted(d.whoBy), total: d.exp }
+    };
+    const L = lists[ui.tab] || lists.exp;
+    const avg = six.filter(s => s.inc || s.exp);
+    const avgExp = avg.length ? avg.reduce((a, s) => a + s.exp, 0) / avg.length : 0;
+    return `${h.top('דוחות', P.label(k))}
+      ${strip({
+        nums: [['נכנס', d.inc, 'inc'], ['יצא', d.exp], ['נשאר', d.left, 'gold']],
+        cap: 'מאיפה נכנס הכסף',
+        bars: sorted(d.incBy).slice(0, 4),
+        side: { label: `${d.left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${P.label(k)}`, value: d.left, tiles: [
+          { b: sfmt(avgExp).replace('₪ ', '₪\u00a0'), s: 'ממוצע הוצאות בחודש', gold: true },
+          { b: d.tx.length, s: 'תנועות' },
+          { b: (d.tx.filter(r => !r.category)).length, s: 'בלי קטגוריה', href: '#/x/sort' }
+        ] }
+      })}
+      <div class="v2-filters">
+        <span class="v2-filters__lbl">סינון</span>
+        <select data-rp-per aria-label="חודש">${keys.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${esc(P.label(x))}</option>`).join('')}</select>
+        <a class="btn btn--ghost btn--sm" href="#/x/summary?m=${k}">${h.icon('chart')}סיכום החודש</a>
+      </div>
+      <section class="v2-panel">
+        <div class="v2-tabs">${[['exp', 'הוצאות', Object.keys(d.expBy).length], ['inc', 'הכנסות', Object.keys(d.incBy).length], ['who', 'לפי מי', Object.keys(d.whoBy).length]].map(([id, l, n]) => `<button type="button" class="${ui.tab === id ? 'on' : ''}" data-rp-tab="${id}">${l} <em>${n}</em></button>`).join('')}</div>
+        <div class="v2-split">
+          <aside class="v2-detail"><div class="v2d">
+            <div class="v2d__top"><div><small>חצי השנה האחרונה</small><h3>נכנס מול יצא</h3></div></div>
+            ${chart(six)}
+            <table class="v2-tbl"><thead><tr><th></th>${six.slice(-3).map(s => `<th>${shortOf(s.k)}</th>`).join('')}</tr></thead><tbody>
+              <tr><td>נכנס</td>${six.slice(-3).map(s => `<td class="ltr">${fmt(s.inc)}</td>`).join('')}</tr>
+              <tr><td>יצא</td>${six.slice(-3).map(s => `<td class="ltr">${fmt(s.exp)}</td>`).join('')}</tr>
+              <tr class="sum"><td>נשאר</td>${six.slice(-3).map(s => `<td class="ltr ${s.left < 0 ? 'neg' : ''}">${sfmt(s.left)}</td>`).join('')}</tr>
+            </tbody></table>
+          </div></aside>
+          <div class="v2-list">
+            <p class="v2-cap" style="margin-top:2px">${esc(L.t)}</p>
+            ${L.rows.map(([n, v]) => `<div class="v2-src"><span class="v2r__ic">${h.icon(ui.tab === 'inc' ? 'coins' : ui.tab === 'who' ? 'users' : 'wallet')}</span><div><b>${esc(n === 'אני' ? owner : n)}</b><i><em style="width:${Math.round(v / Math.max(1, L.rows[0][1]) * 100)}%"></em></i><small>${L.total ? Math.round(v / L.total * 100) : 0}% מהסך</small></div><b class="ltr">${fmt(v)}</b></div>`).join('') || '<div class="empty"><b>אין נתונים לחודש הזה</b>אפשר לבחור חודש אחר.</div>'}
+          </div>
+        </div>
+      </section>`;
+  });
+
+  // ---------- עוד: קופסאות גדולות ----------
+  LazyApp.view('more', (params, h) => {
+    const k = P.now();
+    const d = per(h, k);
+    const six = last6(h, k);
+    const mz = LazyApp.maaser ? LazyApp.maaser.calc(h).balance : 0;
+    const owed = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0;
+    const cats = h.rows.categories || [];
+    const budget = cats.filter(c => c.group !== 'הכנסות').reduce((a, c) => a + (num(c.target) || num(c.now)), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const yearly = (h.rows.yearly || []).filter(y => y.when && y.when >= today).sort((a, b) => a.when.localeCompare(b.when));
+    const debts = (h.rows.debts || []).filter(x => x.urgency !== 'נסגר');
+    const assets = (h.rows.assets || []).reduce((a, x) => a + num(x.value), 0);
+    const tile = (href, icon, title, big, sub, cls) => `<a class="v2-box ${cls || ''}" href="${href}"><span class="v2-box__ic">${h.icon(icon)}</span><span class="v2-box__go">${h.icon('back')}</span><b class="v2-box__t">${esc(title)}</b><b class="v2-box__n ltr">${big}</b><small>${sub}</small></a>`;
+    return `${h.top('עוד')}
+      <div class="v2-boxes">
+        <a class="v2-box v2-box--big" href="#/x/reports"><span class="v2-box__ic">${h.icon('chart')}</span><span class="v2-box__go">${h.icon('back')}</span>
+          <b class="v2-box__t">דוחות</b><b class="v2-box__n ltr">${sfmt(d.left)}</b><small>${d.left >= 0 ? 'נשאר לכם' : 'חרגתם'} ב${esc(P.label(k))}: נכנס ${fmt(d.inc)}, יצא ${fmt(d.exp)}</small>
+          ${chart(six, { mini: true })}</a>
+        ${tile('#/x/budget', 'list', 'התקציב החודשי', fmt(Math.max(0, budget - d.exp)), budget ? (d.exp > budget ? `<em class="neg">חרגתם ב-${fmt(d.exp - budget)}</em>` : `נשאר מתוך ${fmt(budget)}`) : 'עוד לא הוגדר תקציב')}
+        ${tile('#/x/maaser', 'coins', 'מעשר', fmt(Math.abs(mz)), mz > 0.5 ? '<em class="neg">נשאר להפריש</em>' : mz < -0.5 ? 'יתרת זכות' : 'הכל מופרש')}
+        ${tile('#/x/owed', 'users', 'חייבים לנו', fmt(owed), owed ? 'עוד לא חזר אלינו' : 'אין חובות פתוחים')}
+        ${tile('#/t/yearly', 'calendar', 'מעגל השנה', yearly.length, yearly[0] ? `הבא: ${esc(yearly[0].name || '')}` : 'אין אירועים קרובים')}
+        ${tile('#/t/debts', 'file', 'חובות והלוואות', debts.length, debts.length ? `החזר חודשי ${fmt(debts.reduce((a, x) => a + num(x.payment) * (x.currency === 'דולר' ? 3.6 : 1), 0))}` : 'אין חובות פתוחים')}
+        ${tile('#/t/assets', 'star', 'נכסים וחסכונות', fmt(assets), `${(h.rows.assets || []).length} נכסים`)}
+        ${tile('#/t/categories', 'board', 'קטגוריות', cats.length, 'עריכת קטגוריות ויעדים')}
+        ${tile('#/x/summary', 'file', 'סיכום חודשי', esc(P.label(P.shift(k, -1))), 'החודש הקודם במבט אחד')}
+      </div>`;
+  });
+
+  document.addEventListener('change', e => { if (e.target.matches('[data-rp-per]')) { ui.per = e.target.value; h0.render(); } });
+  document.addEventListener('click', e => { const t = e.target.closest('[data-rp-tab]'); if (t) { ui.tab = t.dataset.rpTab; h0.render(); } });
 })();

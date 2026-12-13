@@ -526,7 +526,7 @@
       active = 'x-' + parts[1];
       html = customViews[parts[1]](params, helpers);
     } else if (parts[0] === 'settings') { active = 'settings'; html = views.settings(); }
-    else if (parts[0] === 'more') { active = 'more'; html = views.more(); }
+    else if (parts[0] === 'more') { active = 'more'; html = customViews.more ? customViews.more(params, helpers) : views.more(); }
     else html = customViews.home ? customViews.home(params, helpers) : views.home();
     const isForm = parts[2] === 'new' || parts[3] === 'edit';
     html = html.replace(/src="private:([^"]+)"/g, (m, p) => SIGNED[p] ? `src="${SIGNED[p]}"` : `src="${BLANK}" data-private="${p}"`);
@@ -794,6 +794,11 @@
     // חזרה לעיצוב שחור וזהב אחרי ניסיון העיצוב הכהה והזוהר
     if (DB.settings.theme === 'lime-glass' && !DB.settings.glassUndo) {
       Object.assign(DB.settings, { theme: 'noir', glassUndo: 1 });
+      if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
+    }
+    // מעבר חד פעמי לעיצוב מנטה פיננסי (נבחר בדצמבר 2026). אפשר לחזור בהגדרות, בחלק "סגנון"
+    if (!DB.settings.mintV1) {
+      Object.assign(DB.settings, { theme: 'mint-finance', themeV2: 1, accent: '', mintV1: 1 });
       if (role === 'owner') sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id).then(() => {}, () => {});
     }
   }
