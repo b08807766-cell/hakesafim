@@ -137,6 +137,7 @@
       </section>
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
+      ${LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''}
       ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.balance; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
       ${LazyApp.passCard ? LazyApp.passCard(h) : ''}
       ${(() => { const o = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0; return o > 0.5 ? `<a class="sum-ready" href="#/x/owed">${h.icon('wallet')}<span><b>חייבים לנו: ${h.money(o)}</b><small>הוצאות שעוד לא הוחזרו</small></span></a>` : ''; })()}
@@ -1524,4 +1525,127 @@ document.addEventListener('click', async e => {
 
   document.addEventListener('change', e => { if (e.target.matches('[data-rp-per]')) { ui.per = e.target.value; h0.render(); } });
   document.addEventListener('click', e => { const t = e.target.closest('[data-rp-tab]'); if (t) { ui.tab = t.dataset.rpTab; h0.render(); } });
+})();
+
+// ---------- הבנייה החדשה: קופסת דוחות בבית, ומסך הוספת תנועה כמו בסרטון ----------
+(function () {
+  'use strict';
+  if (!LazyApp.v2on) return;
+  const P = LazyApp.period;
+  const h0 = LazyApp.helpers;
+  const esc = s => h0.esc(s);
+  const num = v => (isNaN(+v) ? 0 : +v);
+  const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
+  const SHORT = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+
+  // קופסת דוחות קטנה במסך הבית: גרף של חצי שנה, ולחיצה פותחת את הדוחות
+  LazyApp.v2homeBox = h => {
+    const six = Array.from({ length: 6 }, (_, i) => {
+      const k = P.shift(P.now(), i - 5);
+      let inc = 0, exp = 0;
+      for (const r of h.rows.tx || []) if (LazyApp.counted(r) && P.txKey(r) === k) { if (r.kind === 'הכנסה') inc += num(r.amount); else exp += num(r.amount); }
+      return { k, inc, exp };
+    });
+    if (!six.some(s => s.inc || s.exp)) return '';
+    const max = Math.max(1, ...six.flatMap(s => [s.inc, s.exp]));
+    const prev = six[4], cur = six[5];
+    const diff = prev.exp ? Math.round((cur.exp - prev.exp) / prev.exp * 100) : null;
+    return `<a class="v2-home" href="#/x/reports">
+      <div class="v2-home__txt"><small>דוחות · חצי שנה</small><b>נכנס מול יצא</b>
+        <span>${diff === null ? 'לחצו לכל הפרטים' : diff > 0 ? `החודש יצא <em class="neg">${diff}% יותר</em> מהחודש הקודם` : diff < 0 ? `החודש יצא <em class="pos">${-diff}% פחות</em> מהחודש הקודם` : 'החודש יצא כמו בחודש הקודם'}</span></div>
+      <div class="v2-chart v2-chart--home"><div class="v2-chart__cols">${six.map((s, i) => `<div class="v2-chart__col${i === 5 ? ' on' : ''}"><div class="v2-chart__bars"><i class="inc" style="height:${Math.round(s.inc / max * 100)}%"></i><i style="height:${Math.round(s.exp / max * 100)}%"></i></div><small>${SHORT[+s.k.split('-')[1] - 1]}</small></div>`).join('')}</div></div>
+    </a>`;
+  };
+
+  // ---------- תנועה חדשה: סכום גדול, וכפתורים עגולים לבחירה ----------
+  const today = () => new Date().toLocaleDateString('sv-SE');
+  LazyApp.view('new:tx', (params, h) => {
+    const t = h.table('tx');
+    const F = id => t.fields.find(f => f.id === id);
+    const g = id => params.get(id) || '';
+    const kind = g('kind') === 'הכנסה' ? 'הכנסה' : 'הוצאה';
+    const cats = h.rows.categories || [];
+    // הקטגוריות שהכי משתמשים בהן מופיעות ראשונות
+    const used = {};
+    for (const r of h.rows.tx || []) if (r.category) used[r.category] = (used[r.category] || 0) + 1;
+    const ordered = [...cats].sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0));
+    const recent = [...new Set((h.rows.tx || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(r => String(r.desc || '').trim()).filter(Boolean))].slice(0, 60);
+    const pill = (name, v, label, on, extra = '') => `<label class="nx-pill" ${extra}><input type="radio" name="${name}" value="${esc(v)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+    const whoOpts = F('who').options || ['אני', 'אשתי'];
+    const srcOpts = (F('source').options || []).filter(x => !['וואטסאפ', 'טלפון'].includes(x));
+    const src = g('source') || 'ידני';
+    const rec = g('receipt');
+    return `${h.top(kind === 'הכנסה' ? 'הכנסה חדשה' : 'הוצאה חדשה', 'רושמים בכמה לחיצות', '#/t/tx')}
+      <form class="nx" data-nx data-kind="${kind}" novalidate>
+        <div class="nx-kind">${pill('kind', 'הוצאה', 'הוצאה', kind === 'הוצאה')}${pill('kind', 'הכנסה', 'הכנסה', kind === 'הכנסה')}</div>
+        <div class="nx-grid">
+          <section class="nx-card nx-card--main">
+            <label class="nx-lbl" for="nx-amt">כמה</label>
+            <div class="nx-amt"><b>₪</b><input id="nx-amt" name="amount" type="text" inputmode="decimal" dir="ltr" placeholder="0" value="${esc(g('amount'))}" autocomplete="off"></div>
+            <label class="nx-lbl" for="nx-desc">על מה</label>
+            <input class="nx-in" id="nx-desc" name="desc" list="nx-recent" placeholder="${kind === 'הכנסה' ? 'למשל: משכורת, דמי חנוכה' : 'למשל: שופרסל, חשמל, יש חסד'}" value="${esc(g('desc'))}" autocomplete="off">
+            <datalist id="nx-recent">${recent.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+            <label class="nx-lbl" for="nx-date">מתי</label>
+            <input class="nx-in" id="nx-date" name="date" type="date" value="${esc((g('date') || today()).slice(0, 10))}">
+            <span class="nx-lbl">קטגוריה</span>
+            <div class="nx-pills nx-cats">${ordered.map(c => pill('category', c.id, c.name, g('category') === c.id, `data-g="${c.group === 'הכנסות' ? 'הכנסה' : 'הוצאה'}"`)).join('')}</div>
+            <p class="nx-hint">לא בטוחים? אפשר לדלג. ננסה לזהות לבד, ואם לא, התנועה תחכה במיון המהיר.</p>
+          </section>
+          <section class="nx-card">
+            <span class="nx-lbl">של מי</span>
+            <div class="nx-pills">${whoOpts.map((w, i) => pill('who', w, w, (g('who') || whoOpts[0]) === w)).join('')}</div>
+            <span class="nx-lbl">הגיע מ</span>
+            <div class="nx-pills">${srcOpts.map(x => pill('source', x, x, src === x)).join('')}</div>
+            <span class="nx-lbl">צילום הקבלה</span>
+            <div class="photo-in nx-photo">${rec ? `<img src="${esc(rec)}" alt="">` : ''}<label class="nx-drop">${h.icon('camera')}<span>${rec ? 'החלפה' : 'צילום או העלאה'}</span><input type="file" accept="image/*" capture="environment" data-photo="receipt" hidden></label><input type="hidden" name="receipt" value="${esc(rec)}"></div>
+            <details class="nx-more"><summary>עוד אפשרויות</summary>
+              <span class="nx-lbl">איך לספור</span>
+              <div class="nx-pills">${(F('count').options || []).map(x => pill('count', x, x, (g('count') || 'רגיל') === x)).join('')}</div>
+              <label class="nx-lbl" for="nx-owed">ממי / בשביל מה (לחייבים לנו)</label>
+              <input class="nx-in" id="nx-owed" name="owed_by" value="${esc(g('owed_by'))}">
+              <span class="nx-lbl">שייך לחודש</span>
+              <div class="nx-pills">${(F('month_shift').options || []).map(x => pill('month_shift', x, x, (g('month_shift') || 'לפי התאריך') === x)).join('')}</div>
+            </details>
+          </section>
+        </div>
+        <section class="nx-card nx-notes"><label class="nx-lbl" for="nx-notes">הערות</label><textarea class="nx-in" id="nx-notes" name="notes" rows="2" placeholder="לא חובה">${esc(g('notes'))}</textarea></section>
+        <div class="nx-bar"><a class="btn btn--ghost" href="#/t/tx">ביטול</a><button class="btn btn--primary" type="submit">${h.icon('check')}שמירה</button></div>
+        <a class="nx-full" href="#/t/tx/new?full=1">לטופס המלא</a>
+      </form>`;
+  });
+
+  const sync = form => {
+    const k = form.querySelector('input[name=kind]:checked')?.value || 'הוצאה';
+    form.dataset.kind = k;
+    form.querySelectorAll('.nx-cats .nx-pill').forEach(p => {
+      const ok = p.dataset.g === k;
+      p.hidden = !ok;
+      if (!ok) { const i = p.querySelector('input'); if (i.checked) i.checked = false; }
+    });
+    const top = document.querySelector('.top__title h1');
+    if (top) top.textContent = k === 'הכנסה' ? 'הכנסה חדשה' : 'הוצאה חדשה';
+    const d = form.querySelector('#nx-desc');
+    if (d) d.placeholder = k === 'הכנסה' ? 'למשל: משכורת, דמי חנוכה' : 'למשל: שופרסל, חשמל, יש חסד';
+  };
+  new MutationObserver(() => { const f = document.querySelector('[data-nx]'); if (f && !f.dataset.ready) { f.dataset.ready = 1; sync(f); setTimeout(() => { const a = f.querySelector('#nx-amt'); if (a && !a.value && innerWidth >= 1000) a.focus(); }, 50); } }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+  document.addEventListener('change', e => { const f = e.target.closest('[data-nx]'); if (f && e.target.name === 'kind') sync(f); });
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest('[data-nx]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const v = k => String(fd.get(k) || '').trim();
+    const amount = +v('amount').replace(/[^\d.]/g, '');
+    if (!amount) { h0.toast('כתבו סכום'); form.querySelector('#nx-amt').focus(); return; }
+    if (!v('desc')) { h0.toast('כתבו על מה'); form.querySelector('#nx-desc').focus(); return; }
+    const row = { kind: v('kind') || 'הוצאה', amount, desc: v('desc'), date: v('date') || today(), category: v('category'), who: v('who'), source: v('source') || 'ידני', receipt: v('receipt'), notes: v('notes'), count: v('count') || 'רגיל', owed_by: v('owed_by'), month_shift: v('month_shift') || 'לפי התאריך' };
+    for (const k of Object.keys(row)) if (row[k] === '') delete row[k];
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      await h0.save('tx', row);
+      h0.toast(row.kind === 'הכנסה' ? 'ההכנסה נשמרה' : 'ההוצאה נשמרה');
+      location.hash = '#/t/tx';
+    } catch (err) { btn.disabled = false; h0.toast(err.message || 'לא הצלחנו לשמור. נסו שוב.'); }
+  });
 })();

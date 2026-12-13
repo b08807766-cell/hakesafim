@@ -518,7 +518,7 @@
     if (parts[0] === 't' && T(parts[1])) {
       const t = T(parts[1]);
       active = navTables().includes(t) ? t.id : 'more';
-      if (parts[2] === 'new') html = views.form(t, null, params);
+      if (parts[2] === 'new') html = customViews['new:' + t.id] && !params.has('full') ? customViews['new:' + t.id](params, helpers) : views.form(t, null, params);
       else if (parts[2] && parts[3] === 'edit') html = views.form(t, parts[2], params);
       else if (parts[2]) html = customViews['detail:' + t.id] ? customViews['detail:' + t.id](parts[2], params, helpers) : views.detail(t, parts[2]);
       else html = customViews['list:' + t.id] ? customViews['list:' + t.id](params, helpers) : views.list(t);
