@@ -1,12 +1,11 @@
 // מבנה האפליקציה: הכספים שלנו (ניהול כספי הבית לפי האקסל של מסילה)
-// הסכומים בקטגוריות נלקחו מהאקסל ששלח אהרן ("תמונת מצב חודשית").
 const EXP = ['הוצאות קבועות', 'הוצאות משתנות', 'צריכה שוטפת', 'מעשרות וצדקה'];
 
 window.BLUEPRINT = {
   id: 'family-finance',
   name: 'הכספים שלנו',
   purpose: 'יודעים כל יום כמה נשאר להוציא החודש, מה נכנס ומה יצא, ואיזה חג מתקרב. קבלות נשלחות בוואטסאפ, והבנק מתעדכן לבד כל בוקר.',
-  owner: 'אהרן',
+  owner: '',
   style: 'mint-finance',
   styleOptions: ['mint-finance', 'noir', 'clean-pro'],
   styleAccents: { 'clean-pro': '#0FA3B8', 'bold-dark': '#0BB8F4' },
@@ -16,8 +15,8 @@ window.BLUEPRINT = {
   extraNav: [{ view: 'budget', label: 'תקציב', icon: 'chart' }, { view: 'maaser', label: 'מעשר', icon: 'coins' }],
 
   roles: [
-    { id: 'owner', label: 'אהרן', can: 'רואה ועורך הכל, מחבר את הבנק ואת הבוט' },
-    { id: 'member', label: 'אשתו של אהרן', can: 'רואה ועורכת הכל, ושולחת קבלות לבוט מהמספר שלה' }
+    { id: 'owner', label: 'מנהל', can: 'רואה ועורך הכל, מחבר את הבנק ואת הבוט' },
+    { id: 'member', label: 'בן או בת משפחה', can: 'רואה ועורך הכל, ושולח קבלות לבוט מהמספר שלו' }
   ],
 
   tables: [
@@ -36,7 +35,7 @@ window.BLUEPRINT = {
         { id: 'month_shift', label: 'שייך לחודש', type: 'select', options: ['לפי התאריך', 'לחודש הבא', 'לחודש הקודם'] },
         { id: 'date', label: 'תאריך', type: 'date', required: true },
         { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'בנק', 'כרטיס אשראי', 'צילום קבלה', 'טלפון', 'ידני'] },
-        { id: 'who', label: 'מי', type: 'select', options: ['אהרן', 'אשתי'] },
+        { id: 'who', label: 'מי', type: 'select', options: ['אני', 'אשתי'] },
         { id: 'receipt', label: 'צילום קבלה', type: 'photo' },
         { id: 'notes', label: 'הערות', type: 'longtext' }
       ]
@@ -133,39 +132,39 @@ window.BLUEPRINT = {
   samples: {
     categories: [
       // הכנסות (מהאקסל)
-      { id: 'c-inc1', name: 'משכורת אהרן', group: 'הכנסות', now: 3900 },
-      { id: 'c-inc2', name: 'ישיבה', group: 'הכנסות', now: 1800 },
-      { id: 'c-inc3', name: 'כולל', group: 'הכנסות', now: 337 },
-      { id: 'c-inc4', name: 'משכורת אשתי', group: 'הכנסות', now: 5600 },
-      { id: 'c-inc5', name: 'קצבת ילדים', group: 'הכנסות', now: 115, keywords: 'ביטוח לאומי' },
-      { id: 'c-inc6', name: 'סיוע בשכר דירה', group: 'הכנסות', now: 1170 },
+      { id: 'c-inc1', name: 'משכורת שלי', group: 'הכנסות' },
+      { id: 'c-inc2', name: 'הכנסה נוספת', group: 'הכנסות' },
+      { id: 'c-inc3', name: 'מלגה', group: 'הכנסות' },
+      { id: 'c-inc4', name: 'משכורת אשתי', group: 'הכנסות' },
+      { id: 'c-inc5', name: 'קצבת ילדים', group: 'הכנסות', keywords: 'ביטוח לאומי' },
+      { id: 'c-inc6', name: 'סיוע בשכר דירה', group: 'הכנסות' },
       // הוצאות קבועות
-      { id: 'c-rent', name: 'שכר דירה / משכנתא', group: 'הוצאות קבועות', now: 4700, priority: 'גבוה' },
-      { id: 'c-ins', name: 'ביטוחים', group: 'הוצאות קבועות', now: 400, keywords: 'הראל, מגדל, כלל, הפניקס, מנורה' },
-      { id: 'c-kupa', name: 'קופת חולים', group: 'הוצאות קבועות', now: 275, keywords: 'מאוחדת, כללית, מכבי, לאומית' },
-      { id: 'c-daycare', name: 'מטפלת / מעונות', group: 'הוצאות קבועות', now: 1340 },
-      { id: 'c-subs', name: 'מנויים', group: 'הוצאות קבועות', now: 90, keywords: 'פנגו, מקווה' },
+      { id: 'c-rent', name: 'שכר דירה / משכנתא', group: 'הוצאות קבועות', priority: 'גבוה' },
+      { id: 'c-ins', name: 'ביטוחים', group: 'הוצאות קבועות', keywords: 'הראל, מגדל, כלל, הפניקס, מנורה' },
+      { id: 'c-kupa', name: 'קופת חולים', group: 'הוצאות קבועות', keywords: 'מאוחדת, כללית, מכבי, לאומית' },
+      { id: 'c-daycare', name: 'מטפלת / מעונות', group: 'הוצאות קבועות' },
+      { id: 'c-subs', name: 'מנויים', group: 'הוצאות קבועות', keywords: 'פנגו, מקווה' },
       // הוצאות משתנות
-      { id: 'c-cell', name: 'תקשורת נייד', group: 'הוצאות משתנות', now: 95, keywords: 'פרטנר, סלקום, פלאפון, גולן, 019' },
-      { id: 'c-net', name: 'תקשורת מחשבים', group: 'הוצאות משתנות', now: 40, keywords: 'בזק, הוט, נטוויז\'ן' },
-      { id: 'c-gas', name: 'גז', group: 'הוצאות משתנות', now: 20, keywords: 'אמישראגז, פזגז, סופרגז' },
-      { id: 'c-water', name: 'מים', group: 'הוצאות משתנות', now: 77, keywords: 'מי ' },
-      { id: 'c-elec', name: 'חשמל', group: 'הוצאות משתנות', now: 270, keywords: 'חברת החשמל, חברת חשמל' },
+      { id: 'c-cell', name: 'תקשורת נייד', group: 'הוצאות משתנות', keywords: 'פרטנר, סלקום, פלאפון, גולן, 019' },
+      { id: 'c-net', name: 'תקשורת מחשבים', group: 'הוצאות משתנות', keywords: 'בזק, הוט, נטוויז\'ן' },
+      { id: 'c-gas', name: 'גז', group: 'הוצאות משתנות', keywords: 'אמישראגז, פזגז, סופרגז' },
+      { id: 'c-water', name: 'מים', group: 'הוצאות משתנות', keywords: 'מי ' },
+      { id: 'c-elec', name: 'חשמל', group: 'הוצאות משתנות', keywords: 'חברת החשמל, חברת חשמל' },
       // צריכה שוטפת
-      { id: 'c-super', name: 'קניות מרוכזות - סופר', group: 'צריכה שוטפת', now: 1700, keywords: 'שופרסל, רמי לוי, אושר עד, יוחננוף, ויקטורי, סופר' },
-      { id: 'c-out', name: 'אוכל בחוץ', group: 'צריכה שוטפת', now: 280, keywords: 'פיצה, מסעדה, קפה' },
-      { id: 'c-small', name: 'רכישות קטנות', group: 'צריכה שוטפת', now: 90 },
-      { id: 'c-clothes', name: 'ביגוד והנעלה', group: 'צריכה שוטפת', now: 850 },
-      { id: 'c-cash', name: 'מזומן ללא מעקב', group: 'צריכה שוטפת', now: 200, keywords: 'משיכת מזומן, כספומט' },
+      { id: 'c-super', name: 'קניות מרוכזות - סופר', group: 'צריכה שוטפת', keywords: 'שופרסל, רמי לוי, אושר עד, יוחננוף, ויקטורי, סופר' },
+      { id: 'c-out', name: 'אוכל בחוץ', group: 'צריכה שוטפת', keywords: 'פיצה, מסעדה, קפה' },
+      { id: 'c-small', name: 'רכישות קטנות', group: 'צריכה שוטפת' },
+      { id: 'c-clothes', name: 'ביגוד והנעלה', group: 'צריכה שוטפת' },
+      { id: 'c-cash', name: 'מזומן ללא מעקב', group: 'צריכה שוטפת', keywords: 'משיכת מזומן, כספומט' },
       // מעשרות וצדקה
-      { id: 'c-maaser', name: 'מעשר / חומש', group: 'מעשרות וצדקה', now: 800 },
-      { id: 'c-arevim', name: 'ערבים', group: 'מעשרות וצדקה', now: 100 }
+      { id: 'c-maaser', name: 'מעשר / חומש', group: 'מעשרות וצדקה' },
+      { id: 'c-arevim', name: 'ערבים', group: 'מעשרות וצדקה' }
     ],
     tx: [
       { id: 't1', desc: 'שופרסל דיל', amount: 412, kind: 'הוצאה', category: 'c-super', date: '-1d', source: 'וואטסאפ', who: 'אשתי' },
-      { id: 't2', desc: 'רמי לוי', amount: 538, kind: 'הוצאה', category: 'c-super', date: '-1d', source: 'כרטיס אשראי', who: 'אהרן' },
+      { id: 't2', desc: 'רמי לוי', amount: 538, kind: 'הוצאה', category: 'c-super', date: '-1d', source: 'כרטיס אשראי', who: 'אני' },
       { id: 't3', desc: 'חברת החשמל', amount: 268, kind: 'הוצאה', category: 'c-elec', date: 'today', source: 'בנק' },
-      { id: 't4', desc: 'פיצה בעיר', amount: 96, kind: 'הוצאה', category: 'c-out', date: 'today', source: 'וואטסאפ', who: 'אהרן' },
+      { id: 't4', desc: 'פיצה בעיר', amount: 96, kind: 'הוצאה', category: 'c-out', date: 'today', source: 'וואטסאפ', who: 'אני' },
       { id: 't5', desc: 'שכר דירה', amount: 4700, kind: 'הוצאה', category: 'c-rent', date: '-1d', source: 'בנק' },
       { id: 't6', desc: 'משכורת', amount: 5600, kind: 'הכנסה', category: 'c-inc4', date: '-1d', source: 'בנק' },
       { id: 't7', desc: 'נעליים לילדים', amount: 389, kind: 'הוצאה', category: 'c-clothes', date: '-1d', source: 'וואטסאפ', who: 'אשתי' },

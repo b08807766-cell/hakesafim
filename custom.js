@@ -39,6 +39,11 @@
     return k;
   };
   LazyApp.period = { start, key, shift, label, now, range, daysLeft, txKey, early };
+  // השדה "מי" בתנועה: השם מההגדרות (כל משפחה והשם שלה)
+  try {
+    const f = BLUEPRINT.tables.find(t => t.id === 'tx').fields.find(x => x.id === 'who');
+    Object.defineProperty(f, 'options', { get: () => [(LazyApp.helpers.settings || {}).owner || 'אני', 'אשתי'], configurable: true });
+  } catch (_) { /* */ }
   // תנועות שלא נספרות בתקציב, בהכנסות ובמעשר: "לא נספר", "חייבים לנו", "החזר שקיבלנו"
   LazyApp.counted = r => !['לא נספר', 'חייבים לנו', 'החזר שקיבלנו'].includes(r && r.count);
 })();
@@ -440,6 +445,7 @@
         <h4 class="pc-h">הכנסות</h4><div class="pc-grid">${pick('inc', inc, 4, h.settings.phone_inc || [])}</div>
       </section>`;
       })()}
+      ${LazyApp.friendsSection ? LazyApp.friendsSection() : ''}
       <section class="card set"><h3>תחילת החודש</h3>
         <p class="muted">מאיזה יום בחודש סופרים את התקציב (למשל לפי יום המשכורת). מסך הבית, התקציב, ההתראות והתנועות יתחלקו לפי היום הזה.</p>
         <div class="f"><label for="mstart">החודש מתחיל ב-</label><select id="mstart" data-mstart>${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${d === (+h.settings.month_start || 1) ? ' selected' : ''}>${d} לחודש${d === 1 ? ' (רגיל)' : ''}</option>`).join('')}</select></div>
@@ -961,7 +967,7 @@ document.addEventListener('click', async e => {
         <h4 class="pc-h">אילו הכנסות נכללות</h4><div class="mz-list">${chk(c.incCats, c.inc, 'inc') || '<p class="muted">אין קטגוריות הכנסה</p>'}</div>
         <h4 class="pc-h">אילו הוצאות נחשבות כמעשר שניתן</h4><p class="muted">למשל: מעשר, צדקה, תרומות. סמן כל הוצאה שאתה מחשיב ככסף מעשר.</p><div class="mz-list">${chk(c.expCats, c.give, 'give')}</div>
         <div class="f"><label for="mz-start">מתחילים לחשב מ-</label><select id="mz-start" data-mz="start"><option value="">החודש הראשון שיש בו נתונים</option>${allKeys.concat(Array.from({ length: 12 }, (_, i) => P.shift(allKeys[0] || P.now(), -12 + i))).filter((v, i, a) => a.indexOf(v) === i).sort().map(k => `<option value="${k}"${c.start === k ? ' selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select></div>
-        <h4 class="pc-h">מייל נוסף</h4><p class="muted">המיילים מגיעים ל-b08807766@gmail.com. אפשר להוסיף עוד מייל, למשל של אשתך, ולבחור אילו מיילים יגיעו גם אליו.</p>
+        <h4 class="pc-h">מייל נוסף</h4><p class="muted">המיילים מגיעים למייל של מנהל החשבון. אפשר להוסיף עוד מייל, למשל של אשתך, ולבחור אילו מיילים יגיעו גם אליו.</p>
         <div class="f"><label for="mz-mail">המייל הנוסף</label><input id="mz-mail" data-mail="addr" type="email" dir="ltr" inputmode="email" value="${h.esc(h.settings.mail_extra || '')}" placeholder="name@gmail.com"></div>
         <div class="mz-list">${[['maaser', 'מעשר ותזכורות'], ['monthly', 'סיכום חודשי'], ['weekly', 'סיכום שבועי']].map(([k, n]) => `<label class="mz-chk"><input type="checkbox" data-mail="kind" value="${k}"${(Array.isArray(h.settings.mail_extra_kinds) ? h.settings.mail_extra_kinds : ['maaser']).includes(k) ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div>
         <div class="f"><label for="mz-open">יתרה מלפני כן (כמה נשאר להפריש מהעבר)</label><input id="mz-open" data-mz="opening" type="number" inputmode="decimal" dir="ltr" value="${c.opening || ''}" placeholder="0"></div>
@@ -1146,5 +1152,58 @@ document.addEventListener('click', async e => {
     if (!b) return;
     await setCount(b.dataset.owUndo, 'רגיל', null);
     LazyApp.helpers.toast('חזר לספירה'); LazyApp.helpers.render();
+  });
+})();
+
+
+// ---------- להביא לחבר: אזור נפרד לגמרי באותה אפליקציה ----------
+(function () {
+  'use strict';
+  const h = LazyApp.helpers;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const canInvite = () => h.live && h.role === 'owner' && !h.settings.created_via;
+  async function call(body) {
+    const { data } = await h.cloud.auth.getSession();
+    const r = await fetch(window.APP_CONFIG.supabaseUrl + '/functions/v1/invite-friend', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: window.APP_CONFIG.supabaseKey, Authorization: 'Bearer ' + (data.session?.access_token || '') }, body: JSON.stringify(body) });
+    return r.json().catch(() => ({ error: 'net' }));
+  }
+  function list(box, friends) {
+    box.innerHTML = friends.length ? `<div class="list">${friends.map(f => `<div class="item"><span class="item__main"><b>${esc(f.name || 'חבר')}</b><small class="ltr">${esc(f.email)}</small></span><button type="button" class="btn btn--ghost btn--sm" data-fr-del="${esc(f.id)}">הסרה</button></div>`).join('')}</div>` : '<p class="muted">עוד לא הזמנת אף חבר.</p>';
+  }
+  LazyApp.friendsSection = () => canInvite() ? `<section class="card set"><h3>להביא את האפליקציה לחבר</h3>
+      <p class="muted">החבר מקבל אזור משלו, ריק לגמרי. הוא לא רואה שום דבר שלך, ואתה לא רואה שום דבר שלו. כל שיפור באפליקציה מגיע גם אליו.</p>
+      <form data-fr-add>
+        <div class="f"><label for="fr-name">השם שלו</label><input id="fr-name" name="name" required maxlength="40" placeholder="למשל: משה"></div>
+        <div class="f"><label for="fr-email">המייל שלו</label><input id="fr-email" name="email" type="email" dir="ltr" inputmode="email" required placeholder="name@gmail.com"></div>
+        <button class="btn btn--primary" type="submit">שליחת הזמנה</button>
+      </form>
+      <h4 class="pc-h">חברים שהוזמנו</h4><div data-friends><p class="muted">טוען...</p></div>
+    </section>` : '';
+  const obs = new MutationObserver(async () => {
+    const box = document.querySelector('[data-friends]');
+    if (!box || box.dataset.loaded) return;
+    box.dataset.loaded = '1';
+    const r = await call({ action: 'list' });
+    if (r.ok) list(box, r.friends); else box.innerHTML = '<p class="muted">לא הצלחנו לטעון.</p>';
+  });
+  obs.observe(document.getElementById('app'), { childList: true, subtree: true });
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-fr-add]');
+    if (!f) return;
+    e.preventDefault();
+    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'שולח...';
+    const r = await call({ action: 'invite', name: f.name.value.trim(), email: f.email.value.trim() });
+    btn.disabled = false; btn.textContent = 'שליחת הזמנה';
+    if (r.ok) {
+      h.toast(r.mailed ? `נשלחה הזמנה ל${f.name.value.trim()}` : 'האזור נפתח, אבל המייל לא נשלח. שלח לו את כתובת האפליקציה');
+      f.reset(); list(document.querySelector('[data-friends]'), r.friends);
+    } else h.toast(r.error === 'exists' ? 'המייל הזה כבר רשום באפליקציה' : r.error === 'email' ? 'נראה שחסר משהו במייל' : 'ההזמנה נכשלה');
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-fr-del]');
+    if (!b) return;
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'למחוק את כל הנתונים שלו?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'הסרה'; }, 5000); return; }
+    const r = await call({ action: 'remove', id: b.dataset.frDel });
+    if (r.ok) { h.toast('הוסר'); list(document.querySelector('[data-friends]'), r.friends); } else h.toast('ההסרה נכשלה');
   });
 })();
