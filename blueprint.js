@@ -25,6 +25,7 @@ window.BLUEPRINT = {
       title: 'desc', subtitle: 'category', status: 'kind', date: 'date', money: 'amount',
       fields: [
         { id: 'desc', label: 'תיאור / בית עסק', type: 'text', required: true },
+        { id: 'note', label: 'הערה (למה / למי)', type: 'text' },
         { id: 'amount', label: 'סכום', type: 'money', required: true },
         { id: 'kind', label: 'סוג', type: 'status', options: [
           { v: 'הוצאה', color: 'orange' }, { v: 'הכנסה', color: 'green' }

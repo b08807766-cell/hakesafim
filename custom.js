@@ -744,6 +744,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <h2>${esc(g.key || g.sample)}</h2>
         <ul>${recent.map(r => `<li><span>${esc(r.desc)}</span><span class="ltr">${esc(String(r.date || '').split('-').reverse().join('/'))} · ${fmt(+r.amount || 0)}</span></li>`).join('')}</ul>
       </div>
+      ${g.rows.length === 1 ? `<div class="sort__note-in"><label for="sort-note">הערה (לא חובה)</label><input id="sort-note" data-sort-note autocomplete="off" maxlength="80" value="${esc(g.rows[0].note || '')}" placeholder="למשל: לאבא, החזר לחבר, שכר דירה"></div>` : ''}
       <p class="sort__q">לאיזו קטגוריה ${g.rows.length === 1 ? 'זה שייך' : 'הן שייכות'}?</p>
       <button class="btn btn--ghost sort__none" data-sort-none>זה כלום, לא לספור${g.rows.length > 1 ? ` (${g.rows.length})` : ''}<small>העברה בין חשבונות, החזר וכדומה. לא נכנס לתקציב ולמעשר</small></button>
       ${byGroup.map(x => `<div class="sort__grp"><h3>${esc(x.name)}</h3><div class="sort__chips">${x.items.map(c => `<button class="chip-btn" data-sort-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></div>`).join('')}
@@ -765,7 +766,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       // העברה כללית ("העברה בביט") לא נלמדת, כי כל פעם היא למשהו אחר
       const learn = key && key.length >= 2 && (!GENERIC.test(key) || key.split(' ').length >= 3);
       if (learn && guess(g.sample, [c]) !== c) await h.save('categories', { ...c, keywords: [...words(c), key].join(', ') });
-      for (let i = 0; i < g.rows.length; i += 10) await Promise.all(g.rows.slice(i, i + 10).map(r => h.save('tx', { ...r, category: c.id })));
+      const note = g.rows.length === 1 ? String((document.querySelector('[data-sort-note]') || {}).value || '').trim() : '';
+      for (let i = 0; i < g.rows.length; i += 10) await Promise.all(g.rows.slice(i, i + 10).map(r => h.save('tx', { ...r, category: c.id, ...(note ? { note } : {}) })));
       const more = await autoSort();
       h.toast(`${g.rows.length + more} תנועות סודרו ל${c.name}`);
     } catch (e) { h.toast('לא הצלחנו לשמור. בדקו את החיבור לאינטרנט'); }
@@ -779,7 +781,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       const g = groups().find(x => !st.skipped.has(x.id));
       if (!g || st.saving) return;
       st.saving = true;
-      try { for (const r of g.rows) await h.save('tx', { ...r, count: 'לא נספר' }); h.toast(g.rows.length === 1 ? 'סומן: לא נספר' : `${g.rows.length} תנועות סומנו: לא נספר`, async () => { for (const r of g.rows) await h.save('tx', r); h.render(); }); }
+      const note = g.rows.length === 1 ? String((document.querySelector('[data-sort-note]') || {}).value || '').trim() : '';
+      try { for (const r of g.rows) await h.save('tx', { ...r, count: 'לא נספר', ...(note ? { note } : {}) }); h.toast(g.rows.length === 1 ? 'סומן: לא נספר' : `${g.rows.length} תנועות סומנו: לא נספר`, async () => { for (const r of g.rows) await h.save('tx', r); h.render(); }); }
       catch (err) { h.toast('לא הצלחנו לשמור. בדקו את החיבור לאינטרנט'); }
       st.saving = false; h.render();
       return;
@@ -871,7 +874,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const shown = q ? listRows.filter(r => String(r.desc || '').includes(q)) : listRows;
     const pool = (h.rows.categories || []).filter(x => (x.group === 'הכנסות') === inc).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
     const moveSel = r => `<select class="txr__mv" data-catmove="${h.esc(r.id)}" aria-label="העברה לקטגוריה אחרת"><option value="">העברה ל…</option>${pool.filter(x => x.id !== c.id).map(x => `<option value="${h.esc(x.id)}">${h.esc(x.name)}</option>`).join('')}<option value="-">בלי קטגוריה (למיון)</option>${LazyApp.counted(r) ? '<option value="skip">זה כלום, לא לספור</option>' : '<option value="count">כן לספור</option>'}</select>`;
-    const txRow = r => `<div class="txr-wrap"><a class="txr exp${LazyApp.counted(r) ? '' : ' txr--skip'}" href="#/t/tx/${h.esc(r.id)}/edit"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}${LazyApp.counted(r) ? '' : ' · לא נספר'}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>${moveSel(r)}</div>`;
+    const txRow = r => `<div class="txr-wrap"><a class="txr exp${LazyApp.counted(r) ? '' : ' txr--skip'}" href="#/t/tx/${h.esc(r.id)}/edit"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}${LazyApp.counted(r) ? '' : ' · לא נספר'}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>${moveSel(r)}</div>`;
     let lastM = '';
     const listHtml = shown.map(r => { const k = ymOf(r); const sep = showAll && k !== lastM ? `<div class="v2-sep">${label(k)}</div>` : ''; lastM = k; return sep + txRow(r); }).join('');
     const used = rows.reduce((a, r) => a + num(r.amount), 0);
@@ -1380,10 +1383,10 @@ document.addEventListener('click', async e => {
     const row = r => {
       const isInc = r.kind === 'הכנסה';
       const cat = cats[r.category] || '';
-      const text = [r.desc, cat, r.notes, r.source, r.who].filter(Boolean).join(' ').toLowerCase();
+      const text = [r.desc, r.note, cat, r.notes, r.source, r.who].filter(Boolean).join(' ').toLowerCase();
       return `<button type="button" class="v2r ${isInc ? 'inc' : 'exp'}${sel && r.id === sel.id ? ' on' : ''}${LazyApp.counted(r) ? '' : ' skip'}" data-v2-sel="${h.esc(r.id)}" data-t="${h.esc(text)}">
         <span class="v2r__ic">${h.icon(isInc ? 'coins' : 'wallet')}</span>
-        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}</small></span>
+        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}</small></span>
         <span class="v2r__amt ltr">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</span></button>`;
     };
 
@@ -1392,7 +1395,7 @@ document.addEventListener('click', async e => {
       const isInc = r.kind === 'הכנסה';
       const cat = cats[r.category] || '';
       const rows = [
-        ['קטגוריה', cat || 'מחכה לקטגוריה'],
+        ['קטגוריה', cat || (LazyApp.counted(r) ? 'מחכה לקטגוריה' : '')],
         ['הגיע מ', r.source],
         ['מי', r.who],
         ['איך נספר', LazyApp.counted(r) ? (P.txKey(r) !== P.key(dateOf(r)) ? 'נספר ב-' + P.label(P.txKey(r)) : 'נספר בחודש שלו') : r.count + (r.owed_by ? ': ' + r.owed_by : '')],
@@ -1404,6 +1407,7 @@ document.addEventListener('click', async e => {
           <span class="v2d__kind ${isInc ? 'inc' : 'exp'}">${isInc ? 'הכנסה' : 'הוצאה'}</span><button type="button" class="v2d__x" data-v2-close aria-label="סגירה">✕</button>
         </div>
         <p class="v2d__desc">${h.esc(r.desc || 'בלי תיאור')}</p>
+        <form class="v2d__note" data-note-form="${h.esc(r.id)}"><input name="note" maxlength="80" autocomplete="off" value="${h.esc(r.note || '')}" placeholder="הוספת הערה: למה / למי" aria-label="הערה לתנועה"><button class="btn btn--ghost btn--sm" type="submit">שמירה</button></form>
         <div class="v2d__amt ltr ${isInc ? 'inc' : ''}">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</div>
         <dl class="v2d__f">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${h.esc(v)}</dd></div>`).join('')}</dl>
         ${r.receipt ? `<a class="v2d__img" href="${h.esc(r.receipt)}" target="_blank" rel="noopener"><img src="${h.esc(r.receipt)}" alt="צילום הקבלה"></a>` : ''}
@@ -1776,4 +1780,18 @@ document.addEventListener('input', e => {
   const v = q.value.trim();
   q.closest('.section').querySelectorAll('.txr-wrap').forEach(w => { w.hidden = v && !w.textContent.includes(v); });
   q.closest('.section').querySelectorAll('.v2-sep').forEach(sp => { let n = sp.nextElementSibling, any = false; while (n && !n.classList.contains('v2-sep')) { if (!n.hidden) any = true; n = n.nextElementSibling; } sp.hidden = !any; });
+});
+
+// ---------- הערה קצרה לתנועה (למה / למי), מכרטיס התנועה ----------
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('[data-note-form]');
+  if (!f) return;
+  e.preventDefault();
+  const h = LazyApp.helpers;
+  const r = (h.rows.tx || []).find(x => x.id === f.dataset.noteForm);
+  if (!r) return;
+  const note = String(f.note.value || '').trim().slice(0, 80);
+  if (note === (r.note || '')) return;
+  try { await h.save('tx', { ...r, note }); h.toast(note ? 'ההערה נשמרה' : 'ההערה נמחקה'); h.render(); }
+  catch (err) { h.toast('השמירה נכשלה'); }
 });
