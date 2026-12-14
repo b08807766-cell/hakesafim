@@ -54,6 +54,7 @@
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const num = v => +v || 0;
   const budgetOf = c => num(c.target) || num(c.now);
+  const fmtM = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
   const ym = d => { const x = new Date(d); return isNaN(x) ? '' : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
   const P = LazyApp.period;
   const thisYm = () => P.now();
@@ -208,16 +209,36 @@
     const incNow = sumNow(d.incCats) + d.yearlyInc / 12, incTarget = sumTarget(d.incCats) + d.yearlyInc / 12;
     const expNow = sumNow(d.expCats) + d.yearlyExp / 12, expTarget = sumTarget(d.expCats) + d.yearlyExp / 12;
     const line = (label, a, b, strong) => `<tr class="${strong ? 'sum' : ''}"><td>${label}</td><td class="n">${h.money(a) || h.money(0)}</td><td class="n">${h.money(b) || h.money(0)}</td></tr>`;
-    const v2 = LazyApp.v2strip ? LazyApp.v2strip({
-      nums: [['נכנס', d.earned, 'inc'], ['יצא', d.spent], d.budget ? ['נשאר בתקציב', d.budget - d.spent, 'gold'] : ['נשאר', d.earned - d.spent, 'gold']],
-      cap: 'הקטגוריות הגדולות מול התקציב שלהן',
-      bars: d.expCats.map(c => [c.name, d.spentBy[c.id] || 0, budgetOf(c)]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 4),
-      side: { label: !d.budget ? 'יצא החודש (עוד לא הוגדר תקציב)' : d.spent <= d.budget ? 'נשאר להוציא החודש' : 'חרגתם מהתקציב ב', value: d.budget ? d.budget - d.spent : d.spent, tiles: [
-        { b: (d.budget ? Math.round(d.spent / d.budget * 100) : 0) + '%', s: 'מהתקציב נוצל', gold: true },
-        { b: d.expCats.filter(c => budgetOf(c) && (d.spentBy[c.id] || 0) > budgetOf(c)).length, s: 'קטגוריות בחריגה' },
-        { b: d.unsorted, s: 'בלי קטגוריה', href: '#/x/sort' }
-      ] }
-    }) : '';
+    const v2 = LazyApp.v2strip ? (() => {
+      const has = d.budget > 0;
+      const left = has ? d.budget - d.spent : d.earned - d.spent;
+      const p = has ? Math.round(d.spent / d.budget * 100) : 0;
+      const isNow = key === thisYm();
+      const days = isNow ? P.daysLeft() + 1 : 0;
+      const over = d.expCats.filter(c => budgetOf(c) && (d.spentBy[c.id] || 0) > budgetOf(c)).map(c => [c.name, (d.spentBy[c.id] || 0) - budgetOf(c)]).sort((a, b) => b[1] - a[1]);
+      const big = d.expCats.map(c => [c, d.spentBy[c.id] || 0]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      return `<section class="mzx bdx">
+        <div class="mzx__head">
+          <small>${has ? (left >= 0 ? 'נשאר להוציא החודש' : 'חרגתם מהתקציב') : (left >= 0 ? 'נשאר החודש' : 'יצא יותר ממה שנכנס')}</small>
+          <b class="ltr ${left < 0 ? 'neg' : ''}">${fmtM(Math.abs(left))}</b>
+          <span>${h.esc(monthLabel(key))}${isNow && left > 0 && days > 0 ? ` · עוד ${days} ימים, בערך ${fmtM(left / days)} ליום` : ''}</span>
+        </div>
+        ${has ? `<div class="mzx__bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>
+        <p class="mzx__pct">ניצלתם <b>${p}%</b> מהתקציב</p>` : ''}
+        <div class="mzx__eq">
+          ${has ? `<div><small>התקציב</small><b class="ltr">${fmtM(d.budget)}</b><em>סך היעדים של ההוצאות</em></div>`
+                : `<div><small>נכנס</small><b class="ltr">${fmtM(d.earned)}</b><em>הכנסות החודש</em></div>`}
+          <span class="mzx__op">−</span>
+          <div><small>יצא</small><b class="ltr">${fmtM(d.spent)}</b><em>הוצאות החודש עד עכשיו</em></div>
+          <span class="mzx__op">=</span>
+          <div class="mzx__res ${left < 0 ? 'neg' : ''}"><small>${left >= 0 ? 'נשאר' : 'חריגה'}</small><b class="ltr">${fmtM(Math.abs(left))}</b><em>${has ? (left >= 0 ? 'אפשר עוד להוציא' : 'מעל התקציב') : 'עוד לא הוגדר תקציב'}</em></div>
+        </div>
+        ${has ? `<p class="mzx__pct" style="margin-top:12px">נכנס החודש: <b class="ltr">${fmtM(d.earned)}</b></p>` : ''}
+        ${over.length ? `<div class="mzx__to bdx__over"><small>חריגה ב:</small>${over.slice(0, 4).map(([n, v]) => `<span>${h.esc(n)} <b class="ltr">+${fmtM(v)}</b></span>`).join('')}</div>`
+          : big.length ? `<div class="mzx__to"><small>הכי הרבה יצא על:</small>${big.map(([c, v]) => `<span>${h.esc(c.name)} <b class="ltr">${fmtM(v)}</b></span>`).join('')}</div>` : ''}
+        ${d.unsorted ? `<a class="bdx__sort" href="#/x/sort">${h.icon('clock')}${d.unsorted === 1 ? 'תנועה אחת מחכה' : d.unsorted + ' תנועות מחכות'} לקטגוריה, ולכן עוד לא נספרו בתקציב</a>` : ''}
+      </section>`;
+    })() : '';
     return `${h.top('תקציב חודשי', monthLabel(key))}
       ${v2}
       <div class="month-pick">
