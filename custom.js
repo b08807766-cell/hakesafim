@@ -931,16 +931,31 @@ document.addEventListener('click', async e => {
     for (const r of allGive) byTo[toOf(r)] = (byTo[toOf(r)] || 0) + num(r.amount);
     const histMonths = months.filter(x => x.giveTx.length).reverse();
     return `${h.top('מעשר', `${c.pct === 20 ? 'חומש' : 'מעשר'} מההכנסות`, '#/')}
-      ${LazyApp.v2strip ? LazyApp.v2strip({
-        nums: [['הכנסות', months.reduce((x, y) => x + y.income, 0), 'inc'], ['הופרש', months.reduce((x, y) => x + y.given, 0)], ['נשאר', balance, 'gold']],
-        cap: 'למי הפרשתם הכי הרבה',
-        bars: Object.entries(byTo).sort((x, y) => y[1] - x[1]).slice(0, 4),
-        side: { label: balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש', value: balance, tiles: [
-          { b: c.pct + '%', s: c.pct === 20 ? 'חומש' : 'מעשר', gold: true },
-          { b: months.length, s: 'חודשים בחשבון' },
-          { b: Object.keys(byTo).length, s: 'למי נתתם' }
-        ] }
-      }) : `<section class="fin-hero" aria-label="יתרת מעשר">
+      ${LazyApp.v2strip ? (() => {
+        const incSum = months.reduce((x, y) => x + y.income, 0);
+        const due = months.reduce((x, y) => x + y.due, 0) + c.opening;
+        const given = months.reduce((x, y) => x + y.given, 0);
+        const p = due > 0 ? Math.min(100, Math.round(given / due * 100)) : 100;
+        const word = c.pct === 20 ? 'חומש' : 'מעשר';
+        const tops = Object.entries(byTo).sort((x, y) => y[1] - x[1]).slice(0, 4);
+        return `<section class="mzx">
+          <div class="mzx__head">
+            <small>${balance > 0.5 ? 'נשאר להפריש' : balance < -0.5 ? 'הפרשתם יותר מהנדרש' : 'הכל מופרש'}</small>
+            <b class="ltr">${fmt(Math.abs(balance))}</b>
+            <span>מחושב מהחודש ${h.esc(P.label(start))} ועד היום</span>
+          </div>
+          <div class="mzx__bar" role="img" aria-label="הפרשתם ${p}% מה${word}"><i style="width:${p}%"></i></div>
+          <p class="mzx__pct">הפרשתם <b>${p}%</b> מה${word}</p>
+          <div class="mzx__eq">
+            <div><small>ה${word}</small><b class="ltr">${fmt(due)}</b><em>${c.pct}% מהכנסות של ${fmt(incSum)}${c.opening ? ` + יתרת פתיחה` : ''}</em></div>
+            <span class="mzx__op">−</span>
+            <div><small>כבר הפרשתם</small><b class="ltr">${fmt(given)}</b><em>ערבים, חברים וההורים</em></div>
+            <span class="mzx__op">=</span>
+            <div class="mzx__res"><small>${balance >= 0 ? 'נשאר' : 'זכות'}</small><b class="ltr">${fmt(Math.abs(balance))}</b><em>${balance > 0.5 ? 'להורים' : 'אין חוב'}</em></div>
+          </div>
+          ${tops.length ? `<div class="mzx__to"><small>למי הפרשתם</small>${tops.map(([n, v]) => `<span>${h.esc(n)} <b class="ltr">${fmt(v)}</b></span>`).join('')}</div>` : ''}
+        </section>`;
+      })() : `<section class="fin-hero" aria-label="יתרת מעשר">
         <small>${balance > 0.5 ? 'נשאר להפריש עד היום' : balance < -0.5 ? 'הפרשתם מראש (יתרת זכות)' : 'הכל מופרש'}</small>
         <b><span class="ltr">${fmt(balance)}</span></b>
         <p>מחושב מ${h.esc(P.label(start))} עד היום · ${c.pct}% מההכנסות, פחות מה שכבר ניתן</p>
