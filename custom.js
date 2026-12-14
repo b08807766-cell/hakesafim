@@ -1010,7 +1010,7 @@ document.addEventListener('click', async e => {
           <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
         </div>
         ${toGive > 0.5 ? `<div class="mz-pay__quick"><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive)}">הכל (${fmt(toGive)})</button><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive / 2)}">חצי</button><button type="button" class="chip-btn" data-mz-amt="100">100 ₪</button></div>` : ''}
-        ${c.give.length > 1 ? `<div class="f" style="margin-top:10px"><label for="mz-cat">לאיזו קטגוריה</label><select id="mz-cat" name="cat">${c.give.map(id => `<option value="${h.esc(id)}">${h.esc(catName(id))}</option>`).join('')}</select></div>` : `<input type="hidden" name="cat" value="${h.esc(c.give[0])}">`}
+        <input type="hidden" name="cat" value="${h.esc(c.give.find(id => /מעשר|חומש/.test(catName(id))) || c.give.find(id => !/ערב|חבר/.test(catName(id))) || c.give[0])}">
       </form>` : ''}
       <div class="month-pick">
         <a class="btn btn--ghost btn--sm" href="#/x/maaser?m=${P.shift(key, -1)}">החודש הקודם</a>
