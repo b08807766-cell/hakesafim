@@ -48,6 +48,13 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   } catch (_) { /* */ }
   // תנועות שלא נספרות בתקציב, בהכנסות ובמעשר: "לא נספר", "חייבים לנו", "החזר שקיבלנו"
   LazyApp.counted = r => !['לא נספר', 'חייבים לנו', 'החזר שקיבלנו'].includes(r && r.count);
+  // כללי סכום: העברה כללית (בלי שם מקבל) מזוהה לפי הסכום. למשל "העברה מהחשבון" מעל ₪ 4,000 = שכר דירה
+  LazyApp.amountRule = (r, settings) => {
+    const rules = Array.isArray(settings && settings.amount_rules) ? settings.amount_rules : [];
+    const d = String(r.desc || ''), a = +r.amount || 0;
+    const x = rules.find(x => x && x.cat && (x.kind || 'הוצאה') === r.kind && d.includes(x.match) && a >= (+x.min || 0) && a <= (+x.max || Infinity));
+    return x ? x.cat : '';
+  };
 })();
 
 (function () {
@@ -281,10 +288,11 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       const pool = cats.filter(c => (row.kind === 'הכנסה') === (c.group === 'הכנסות'));
       const c = guess(row.desc, pool);
       if (c) row.category = c.id;
+      else if (!old) row.category = LazyApp.amountRule(row, h.settings) || '';
     } else if (row.category && row.desc && (!old || old.category !== row.category)) {
       const c = cats.find(x => x.id === row.category);
       const key = String(row.desc).trim().split(/\s+/).slice(0, 2).join(' ');
-      if (c && key.length >= 3 && guess(row.desc, [c]) !== c) {
+      if (c && key.length >= 3 && !/^(העברה|העברת|זיכוי|חיוב|תשלום|הוראת|ביט|פייבוקס)/.test(key) && guess(row.desc, [c]) !== c) {
         await h.save('categories', { ...c, keywords: [...words(c), key].join(', ') });
       }
     }
@@ -691,7 +699,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // תנועות בלי קטגוריה שאפשר לזהות לפי המילים: מסווגים לבד
   async function autoSort() {
     const cats = h.rows.categories || [];
-    const todo = (h.rows.tx || []).filter(r => !r.category && LazyApp.counted(r)).map(r => ({ r, c: guess(r.desc, poolFor(r.kind, cats)) })).filter(x => x.c);
+    const todo = (h.rows.tx || []).filter(r => !r.category && LazyApp.counted(r)).map(r => { const rc = LazyApp.amountRule(r, h.settings); return { r, c: guess(r.desc, poolFor(r.kind, cats)) || (rc && cats.find(c => c.id === rc)) }; }).filter(x => x.c);
     for (let i = 0; i < todo.length; i += 10) await Promise.all(todo.slice(i, i + 10).map(x => h.save('tx', { ...x.r, category: x.c.id })));
     return todo.length;
   }
@@ -702,7 +710,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     for (const r of h.rows.tx || []) {
       if (r.category || !LazyApp.counted(r)) continue;
       const k = keyOf(r.desc);
-      const id = r.kind + '|' + k;
+      const one = GENERIC.test(String(r.desc || '').trim());
+      const id = r.kind + '|' + k + (one ? '|' + r.id : '');
       if (!map.has(id)) map.set(id, { id, key: k, kind: r.kind, rows: [], sum: 0, sample: r.desc });
       const g = map.get(id); g.rows.push(r); g.sum += +r.amount || 0;
     }
@@ -736,6 +745,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <ul>${recent.map(r => `<li><span>${esc(r.desc)}</span><span class="ltr">${esc(String(r.date || '').split('-').reverse().join('/'))} · ${fmt(+r.amount || 0)}</span></li>`).join('')}</ul>
       </div>
       <p class="sort__q">לאיזו קטגוריה ${g.rows.length === 1 ? 'זה שייך' : 'הן שייכות'}?</p>
+      <button class="btn btn--ghost sort__none" data-sort-none>זה כלום, לא לספור${g.rows.length > 1 ? ` (${g.rows.length})` : ''}<small>העברה בין חשבונות, החזר וכדומה. לא נכנס לתקציב ולמעשר</small></button>
       ${byGroup.map(x => `<div class="sort__grp"><h3>${esc(x.name)}</h3><div class="sort__chips">${x.items.map(c => `<button class="chip-btn" data-sort-cat="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></div>`).join('')}
       ${st.adding ? `<form class="sort__new" data-sort-new>
           <div class="f"><label for="sn-name">שם הקטגוריה החדשה</label><input id="sn-name" required placeholder="${inc ? 'למשל: מתנות' : 'למשל: רכב ודלק'}"></div>
@@ -763,7 +773,17 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     h.render();
   }
 
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
+    const nb = e.target.closest('[data-sort-none]');
+    if (nb) {
+      const g = groups().find(x => !st.skipped.has(x.id));
+      if (!g || st.saving) return;
+      st.saving = true;
+      try { for (const r of g.rows) await h.save('tx', { ...r, count: 'לא נספר' }); h.toast(g.rows.length === 1 ? 'סומן: לא נספר' : `${g.rows.length} תנועות סומנו: לא נספר`, async () => { for (const r of g.rows) await h.save('tx', r); h.render(); }); }
+      catch (err) { h.toast('לא הצלחנו לשמור. בדקו את החיבור לאינטרנט'); }
+      st.saving = false; h.render();
+      return;
+    }
     const b = e.target.closest('[data-sort-cat],[data-sort-skip],[data-sort-add],[data-sort-reset]');
     if (!b) return;
     if (b.dataset.sortCat) { const c = (h.rows.categories || []).find(x => x.id === b.dataset.sortCat); if (c) { b.classList.add('on'); assign(c); } return; }
@@ -850,7 +870,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const q = String(params.get('q') || '').trim();
     const shown = q ? listRows.filter(r => String(r.desc || '').includes(q)) : listRows;
     const pool = (h.rows.categories || []).filter(x => (x.group === 'הכנסות') === inc).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
-    const moveSel = r => `<select class="txr__mv" data-catmove="${h.esc(r.id)}" aria-label="העברה לקטגוריה אחרת"><option value="">העברה ל…</option>${pool.filter(x => x.id !== c.id).map(x => `<option value="${h.esc(x.id)}">${h.esc(x.name)}</option>`).join('')}<option value="-">בלי קטגוריה (למיון)</option></select>`;
+    const moveSel = r => `<select class="txr__mv" data-catmove="${h.esc(r.id)}" aria-label="העברה לקטגוריה אחרת"><option value="">העברה ל…</option>${pool.filter(x => x.id !== c.id).map(x => `<option value="${h.esc(x.id)}">${h.esc(x.name)}</option>`).join('')}<option value="-">בלי קטגוריה (למיון)</option>${LazyApp.counted(r) ? '<option value="skip">זה כלום, לא לספור</option>' : '<option value="count">כן לספור</option>'}</select>`;
     const txRow = r => `<div class="txr-wrap"><a class="txr exp${LazyApp.counted(r) ? '' : ' txr--skip'}" href="#/t/tx/${h.esc(r.id)}/edit"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}${LazyApp.counted(r) ? '' : ' · לא נספר'}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>${moveSel(r)}</div>`;
     let lastM = '';
     const listHtml = shown.map(r => { const k = ymOf(r); const sep = showAll && k !== lastM ? `<div class="v2-sep">${label(k)}</div>` : ''; lastM = k; return sep + txRow(r); }).join('');
@@ -1733,11 +1753,18 @@ document.addEventListener('change', async e => {
   const h = LazyApp.helpers;
   const r = (h.rows.tx || []).find(x => x.id === sel.dataset.catmove);
   if (!r) return;
-  const to = sel.value === '-' ? '' : sel.value;
-  const name = to ? ((h.rows.categories || []).find(c => c.id === to) || {}).name : 'מחכות לקטגוריה';
+  const v = sel.value;
   sel.disabled = true;
   try {
     const before = { ...r };
+    if (v === 'skip' || v === 'count') {
+      await h.save('tx', { ...r, count: v === 'skip' ? 'לא נספר' : '' });
+      h.render();
+      h.toast(v === 'skip' ? 'סומן: לא נספר' : 'נספר שוב', async () => { await h.save('tx', before); h.render(); });
+      return;
+    }
+    const to = v === '-' ? '' : v;
+    const name = to ? ((h.rows.categories || []).find(c => c.id === to) || {}).name : 'מחכות לקטגוריה';
     await h.save('tx', { ...r, category: to });
     h.render();
     h.toast(`הועבר ל${name}`, async () => { await h.save('tx', before); h.render(); });
