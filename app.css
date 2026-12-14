@@ -869,3 +869,12 @@ textarea.nx-in { height: auto; padding: 12px 16px; border-radius: 18px; resize: 
 .mzx__note { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: color-mix(in srgb, var(--c-yellow) 12%, var(--surface)); }
 .mzx__note .i { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--c-yellow); }
 @media (min-width: 520px) { .mzx__eq--4 b { font-size: 17px; } .mzx__eq--4 > div { padding: 10px 6px; } }
+.txr-wrap { position: relative; border-top: 1px solid var(--line); }
+.txr-wrap .txr { border-top: 0; padding-bottom: 4px; }
+.txr__mv { display: block; margin: 0 16px 10px auto; margin-inline-start: 62px; max-width: calc(100% - 78px); font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted, inherit); }
+.cat-tabs { display: flex; gap: 6px; margin: 4px 0 10px; }
+.cat-tabs a { flex: 1; text-align: center; padding: 9px 10px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; color: inherit; font-weight: 600; font-size: 15px; }
+.cat-tabs a.on { background: var(--accent, var(--c-blue)); border-color: transparent; color: #fff; }
+.cat-q { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: inherit; margin-bottom: 8px; }
+.cat-hint { font-size: 14px; margin: 0 0 10px; }
+.cat-list .v2-sep { position: static; display: block; float: none; transform: none; margin: 0; width: auto; padding: 8px 16px; border-radius: 0; border: 0; background: color-mix(in srgb, var(--line) 45%, transparent); font-size: 14px; font-weight: 700; text-align: start; box-shadow: none; }

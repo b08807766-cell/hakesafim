@@ -1,3 +1,5 @@
+// מילה קצרה (עד 3 אותיות) נספרת רק כמילה שלמה, כדי ש"מי" לא יתפוס את "יתומים" או "לאומי"
+window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590-\\u05FFa-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\u0590-\\u05FFa-z0-9])', 'i').test(t);
 // הכספים שלנו: מסך הבית, מסך התקציב החודשי, וסיווג אוטומטי של תנועות.
 // ---------- "חודש" לפי יום ההתחלה שנבחר בהגדרות (למשל מה-10 עד ה-9) ----------
 (function () {
@@ -269,7 +271,7 @@
   function guess(desc, cats) {
     const t = String(desc || '');
     let best = null, len = 0;
-    for (const c of cats) for (const w of words(c)) if (w.length > len && t.includes(w)) { best = c; len = w.length; }
+    for (const c of cats) for (const w of words(c)) if (w.length > len && kwHit(t, w)) { best = c; len = w.length; }
     return best;
   }
   LazyApp.beforeSave = async (tableId, row, old, h) => {
@@ -645,7 +647,7 @@
   const esc = h.esc;
   const EXP = ['הוצאות קבועות', 'הוצאות משתנות', 'צריכה שוטפת', 'מעשרות וצדקה'];
   const words = c => String(c.keywords || '').split(/[,،\n]/).map(w => w.trim()).filter(Boolean);
-  const guess = (desc, cats) => { let best = null, len = 0; for (const c of cats) for (const w of words(c)) if (w.length > len && String(desc || '').includes(w)) { best = c; len = w.length; } return best; };
+  const guess = (desc, cats) => { let best = null, len = 0; for (const c of cats) for (const w of words(c)) if (w.length > len && kwHit(String(desc || ''), w)) { best = c; len = w.length; } return best; };
   const poolFor = (kind, cats) => cats.filter(c => (kind === 'הכנסה') === (c.group === 'הכנסות'));
   const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
 
@@ -838,10 +840,20 @@
     const c = (h.rows.categories || []).find(x => x.id === id);
     if (!c) return `${h.top('לא נמצא', '', '#/t/categories')}<div class="empty"><b>הקטגוריה לא קיימת</b>אולי היא נמחקה.</div>`;
     const inc = c.group === 'הכנסות';
-    const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : now();
-    const all = (h.rows.tx || []).filter(r => r.category === c.id && LazyApp.counted(r));
+    const mParam = params.get('m') || '';
+    const showAll = mParam === 'all' || !mParam;
+    const key = /^\d{4}-\d{2}$/.test(mParam) ? mParam : now();
+    const everything = (h.rows.tx || []).filter(r => r.category === c.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const all = everything.filter(LazyApp.counted);
     const rows = all.filter(r => ymOf(r) === key).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const txRow = r => `<a class="txr exp" href="#/t/tx/${h.esc(r.id)}"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>`;
+    const listRows = showAll ? everything : everything.filter(r => ymOf(r) === key);
+    const q = String(params.get('q') || '').trim();
+    const shown = q ? listRows.filter(r => String(r.desc || '').includes(q)) : listRows;
+    const pool = (h.rows.categories || []).filter(x => (x.group === 'הכנסות') === inc).sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+    const moveSel = r => `<select class="txr__mv" data-catmove="${h.esc(r.id)}" aria-label="העברה לקטגוריה אחרת"><option value="">העברה ל…</option>${pool.filter(x => x.id !== c.id).map(x => `<option value="${h.esc(x.id)}">${h.esc(x.name)}</option>`).join('')}<option value="-">בלי קטגוריה (למיון)</option></select>`;
+    const txRow = r => `<div class="txr-wrap"><a class="txr exp${LazyApp.counted(r) ? '' : ' txr--skip'}" href="#/t/tx/${h.esc(r.id)}/edit"><span class="txr__ic">${h.icon(inc ? 'coins' : 'wallet')}</span><span class="txr__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').split('-').reverse().join('/'))}${r.source ? ' · ' + h.esc(r.source) : ''}${LazyApp.counted(r) ? '' : ' · לא נספר'}</small></span><span class="txr__amt ltr">${fmt(+r.amount || 0)}</span></a>${moveSel(r)}</div>`;
+    let lastM = '';
+    const listHtml = shown.map(r => { const k = ymOf(r); const sep = showAll && k !== lastM ? `<div class="v2-sep">${label(k)}</div>` : ''; lastM = k; return sep + txRow(r); }).join('');
     const used = rows.reduce((a, r) => a + num(r.amount), 0);
     const b = num(c.target) || num(c.now);
     const p = b > 0 ? Math.round((used / b) * 100) : 0;
@@ -865,8 +877,11 @@
         ${b ? `<div class="bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>
         <p class="muted">${p}% מהתקציב החודשי (${fmt(b)})</p>${state}` : '<p class="muted">לא הוגדר תקציב חודשי לקטגוריה הזו</p>'}
       </section>
-      <section class="section"><div class="section__head"><h2>התנועות בחודש הזה (${rows.length})</h2></div>
-        ${rows.length ? `<div class="txd cat-list">${rows.map(txRow).join('')}</div>` : '<div class="empty">אין תנועות בחודש הזה</div>'}</section>
+      <section class="section"><div class="section__head"><h2>${showAll ? 'כל התנועות' : 'התנועות ב' + label(key)} (${shown.length})</h2></div>
+        <div class="cat-tabs"><a class="${showAll ? 'on' : ''}" href="#/t/categories/${h.esc(c.id)}?m=all">כל התנועות (${everything.length})</a><a class="${showAll ? '' : 'on'}" href="#/t/categories/${h.esc(c.id)}?m=${key}">רק ${label(key)}</a></div>
+        <input class="cat-q" type="search" data-catq value="${h.esc(q)}" placeholder="חיפוש בקטגוריה" aria-label="חיפוש בקטגוריה">
+        <p class="muted cat-hint">לוחצים על תנועה כדי לערוך אותה. "העברה ל…" מעביר אותה לקטגוריה אחרת, והאפליקציה זוכרת את זה לפעם הבאה.</p>
+        ${shown.length ? `<div class="txd cat-list">${listHtml}</div>` : '<div class="empty">אין תנועות כאן</div>'}</section>
       ${hist.length > 1 ? `<section class="card fin-card"><h3>חודשים אחרונים</h3><table class="grp-table"><tbody>${hist.map(k => `<tr${k === key ? ' class="sum"' : ''}><td><a href="#/t/categories/${h.esc(c.id)}?m=${k}">${label(k)}</a></td><td class="n" style="${b && byMonth[k] > b && !inc ? 'color:var(--c-red);font-weight:800' : ''}">${fmt(byMonth[k])}</td></tr>`).join('')}</tbody></table></section>` : ''}
       <div class="btn-row"><a class="btn btn--ghost" href="#/t/categories/${h.esc(c.id)}/edit">${h.icon('edit')}עריכת הקטגוריה והתקציב</a></div>`;
   });
@@ -1710,3 +1725,28 @@ document.addEventListener('click', async e => {
     } catch (err) { btn.disabled = false; h0.toast(err.message || 'לא הצלחנו לשמור. נסו שוב.'); }
   });
 })();
+
+// ---------- מסך קטגוריה: העברה מהירה לקטגוריה אחרת, וחיפוש ----------
+document.addEventListener('change', async e => {
+  const sel = e.target.closest('[data-catmove]');
+  if (!sel || !sel.value) return;
+  const h = LazyApp.helpers;
+  const r = (h.rows.tx || []).find(x => x.id === sel.dataset.catmove);
+  if (!r) return;
+  const to = sel.value === '-' ? '' : sel.value;
+  const name = to ? ((h.rows.categories || []).find(c => c.id === to) || {}).name : 'מחכות לקטגוריה';
+  sel.disabled = true;
+  try {
+    const before = { ...r };
+    await h.save('tx', { ...r, category: to });
+    h.render();
+    h.toast(`הועבר ל${name}`, async () => { await h.save('tx', before); h.render(); });
+  } catch (err) { sel.disabled = false; sel.value = ''; h.toast('ההעברה נכשלה'); }
+});
+document.addEventListener('input', e => {
+  const q = e.target.closest('[data-catq]');
+  if (!q) return;
+  const v = q.value.trim();
+  q.closest('.section').querySelectorAll('.txr-wrap').forEach(w => { w.hidden = v && !w.textContent.includes(v); });
+  q.closest('.section').querySelectorAll('.v2-sep').forEach(sp => { let n = sp.nextElementSibling, any = false; while (n && !n.classList.contains('v2-sep')) { if (!n.hidden) any = true; n = n.nextElementSibling; } sp.hidden = !any; });
+});
