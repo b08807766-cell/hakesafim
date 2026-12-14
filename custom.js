@@ -948,7 +948,7 @@ document.addEventListener('click', async e => {
       ${c.give.length ? `<form class="card fin-card mz-pay" data-mz-pay>
         <h3>הפרשתי</h3>
         <p class="muted">רושמים למי נתת וכמה. אפשר את כל הסכום, ואפשר רק חלק.</p>
-        <div class="f" style="margin-top:10px"><label for="mz-to">למי נתתי</label><input id="mz-to" name="to" list="mz-to-list" autocomplete="off" placeholder="למשל: קופת העיר, ישיבה, משפחה נזקקת"><datalist id="mz-to-list">${recipients.map(n => `<option value="${h.esc(n)}">`).join('')}</datalist></div>
+        <div class="f" style="margin-top:10px"><label for="mz-to">למי נתתי</label><input id="mz-to" name="to" list="mz-to-list" autocomplete="off" placeholder="למשל: ההורים"><datalist id="mz-to-list">${recipients.map(n => `<option value="${h.esc(n)}">`).join('')}</datalist></div>
         <div class="mz-pay__row">
           <div class="mz-pay__amt"><input type="number" inputmode="decimal" min="1" step="any" dir="ltr" name="amt" value="${balance > 0.5 ? Math.round(balance) : ''}" placeholder="סכום" aria-label="הסכום שהפרשת"><span>₪</span></div>
           <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
