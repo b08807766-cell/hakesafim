@@ -139,7 +139,7 @@
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
       ${LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''}
-      ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.balance; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
+      ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.toGive; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}${mz.expTotal ? ' (אחרי ' + mz.expected.map(x => x.name).join(' ו') + ')' : ''}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
       ${LazyApp.passCard ? LazyApp.passCard(h) : ''}
       ${(() => { const o = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0; return o > 0.5 ? `<a class="sum-ready" href="#/x/owed">${h.icon('wallet')}<span><b>חייבים לנו: ${h.money(o)}</b><small>הוצאות שעוד לא הוחזרו</small></span></a>` : ''; })()}
       ${warnHtml}
@@ -932,12 +932,27 @@ document.addEventListener('click', async e => {
       m.balance = bal; // חיובי = עוד צריך להפריש, שלילי = הפרשתם מראש
       months.push(m);
     }
-    return { c, months, start, balance: bal };
+    // צפוי לרדת: קטגוריית הפרשה שירדה בשני החודשים הקודמים ועוד לא ירדה החודש (למשל ערבים וחברים ב-20)
+    const cur = P.now(), p1 = P.shift(cur, -1), p2 = P.shift(cur, -2);
+    const catsById = Object.fromEntries((h.rows.categories || []).map(x => [x.id, x.name]));
+    const per = {};
+    for (const r of h.rows.tx || []) {
+      if (r.kind === 'הכנסה' || !give.has(r.category) || !LazyApp.counted(r)) continue;
+      const k = P.txKey(r);
+      if (k !== cur && k !== p1 && k !== p2) continue;
+      const x = per[r.category] || (per[r.category] = { [cur]: 0, [p1]: 0, [p2]: 0, days: [] });
+      x[k] += num(r.amount);
+      if (k === p1) x.days.push(+String(r.date || '').slice(8, 10));
+    }
+    const expected = Object.entries(per).filter(([, x]) => !x[cur] && x[p1] > 0 && x[p2] > 0)
+      .map(([id, x]) => ({ id, name: catsById[id] || '', amount: x[p1], day: x.days.sort((a, b) => a - b)[Math.floor(x.days.length / 2)] || 0 }));
+    const expTotal = expected.reduce((a, x) => a + x.amount, 0);
+    return { c, months, start, balance: bal, expected, expTotal, toGive: bal - expTotal };
   }
   LazyApp.maaser = { calc };
 
   LazyApp.view('maaser', (params, h) => {
-    const { c, months, start, balance } = calc(h);
+    const { c, months, start, balance, expected, expTotal, toGive } = calc(h);
     const key = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : P.shift(P.now(), -1) >= start ? P.shift(P.now(), -1) : P.now();
     const m = months.find(x => x.k === key) || { k: key, income: 0, given: 0, due: 0, balance: 0, incTx: [], giveTx: [] };
     const catName = id => ((h.rows.categories || []).find(x => x.id === id) || {}).name || '';
@@ -959,21 +974,26 @@ document.addEventListener('click', async e => {
         const p = due > 0 ? Math.min(100, Math.round(given / due * 100)) : 100;
         const word = c.pct === 20 ? 'חומש' : 'מעשר';
         const tops = Object.entries(byTo).sort((x, y) => y[1] - x[1]).slice(0, 4);
+        const g = toGive;
+        const when = expected.length ? [...new Set(expected.map(x => x.day).filter(Boolean))].map(d => 'ב-' + d).join(' וב-') : '';
         return `<section class="mzx">
           <div class="mzx__head">
-            <small>${balance > 0.5 ? 'נשאר להפריש' : balance < -0.5 ? 'הפרשתם יותר מהנדרש' : 'הכל מופרש'}</small>
-            <b class="ltr">${fmt(Math.abs(balance))}</b>
+            <small>${g > 0.5 ? (expTotal ? 'להפריש להורים' : 'נשאר להפריש') : g < -0.5 ? 'הפרשתם יותר מהנדרש' : 'הכל מופרש'}</small>
+            <b class="ltr">${fmt(Math.abs(g))}</b>
             <span>מחושב מהחודש ${h.esc(P.label(start))} ועד היום</span>
           </div>
           <div class="mzx__bar" role="img" aria-label="הפרשתם ${p}% מה${word}"><i style="width:${p}%"></i></div>
           <p class="mzx__pct">הפרשתם <b>${p}%</b> מה${word}</p>
-          <div class="mzx__eq">
-            <div><small>ה${word}</small><b class="ltr">${fmt(due)}</b><em>${c.pct}% מהכנסות של ${fmt(incSum)}${c.opening ? ` + יתרת פתיחה` : ''}</em></div>
+          <div class="mzx__eq ${expTotal ? 'mzx__eq--4' : ''}">
+            <div><small>ה${word}</small><b class="ltr">${fmt(due)}</b><em>${c.pct}% מ-${fmt(incSum)}${c.opening ? ' + יתרת פתיחה' : ''}</em></div>
             <span class="mzx__op">−</span>
-            <div><small>כבר הפרשתם</small><b class="ltr">${fmt(given)}</b><em>ערבים, חברים וההורים</em></div>
+            <div><small>כבר ירד</small><b class="ltr">${fmt(given)}</b><em>מה שכבר הפרשתם</em></div>
+            ${expTotal ? `<span class="mzx__op">−</span>
+            <div class="mzx__exp"><small>עוד ירד</small><b class="ltr">${fmt(expTotal)}</b><em>${h.esc(expected.map(x => x.name).join(', '))}${when ? ' ' + when : ''}</em></div>` : ''}
             <span class="mzx__op">=</span>
-            <div class="mzx__res"><small>${balance >= 0 ? 'נשאר' : 'זכות'}</small><b class="ltr">${fmt(Math.abs(balance))}</b><em>${balance > 0.5 ? 'להורים' : 'אין חוב'}</em></div>
+            <div class="mzx__res"><small>${g >= 0 ? 'להורים' : 'זכות'}</small><b class="ltr">${fmt(Math.abs(g))}</b><em>${g > 0.5 ? 'נשאר לתת' : 'אין חוב'}</em></div>
           </div>
+          ${expTotal ? `<p class="mzx__note">${h.icon('clock')}<span>${h.esc(expected.map(x => `${x.name} ${x.day ? '(בדרך כלל ב-' + x.day + ' לחודש)' : ''}`).join(', '))} עוד לא ירד החודש, אז כבר הורדנו לפי הסכום של החודש שעבר. כשהוא ירד, המספר יתעדכן לבד.</span></p>` : ''}
           ${tops.length ? `<div class="mzx__to"><small>למי הפרשתם</small>${tops.map(([n, v]) => `<span>${h.esc(n)} <b class="ltr">${fmt(v)}</b></span>`).join('')}</div>` : ''}
         </section>`;
       })() : `<section class="fin-hero" aria-label="יתרת מעשר">
@@ -986,10 +1006,10 @@ document.addEventListener('click', async e => {
         <p class="muted">רושמים למי נתת וכמה. אפשר את כל הסכום, ואפשר רק חלק.</p>
         <div class="f" style="margin-top:10px"><label for="mz-to">למי נתתי</label><input id="mz-to" name="to" list="mz-to-list" autocomplete="off" placeholder="למשל: ההורים"><datalist id="mz-to-list">${recipients.map(n => `<option value="${h.esc(n)}">`).join('')}</datalist></div>
         <div class="mz-pay__row">
-          <div class="mz-pay__amt"><input type="number" inputmode="decimal" min="1" step="any" dir="ltr" name="amt" value="${balance > 0.5 ? Math.round(balance) : ''}" placeholder="סכום" aria-label="הסכום שהפרשת"><span>₪</span></div>
+          <div class="mz-pay__amt"><input type="number" inputmode="decimal" min="1" step="any" dir="ltr" name="amt" value="${toGive > 0.5 ? Math.round(toGive) : ''}" placeholder="סכום" aria-label="הסכום שהפרשת"><span>₪</span></div>
           <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
         </div>
-        ${balance > 0.5 ? `<div class="mz-pay__quick"><button type="button" class="chip-btn" data-mz-amt="${Math.round(balance)}">הכל (${fmt(balance)})</button><button type="button" class="chip-btn" data-mz-amt="${Math.round(balance / 2)}">חצי</button><button type="button" class="chip-btn" data-mz-amt="100">100 ₪</button></div>` : ''}
+        ${toGive > 0.5 ? `<div class="mz-pay__quick"><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive)}">הכל (${fmt(toGive)})</button><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive / 2)}">חצי</button><button type="button" class="chip-btn" data-mz-amt="100">100 ₪</button></div>` : ''}
         ${c.give.length > 1 ? `<div class="f" style="margin-top:10px"><label for="mz-cat">לאיזו קטגוריה</label><select id="mz-cat" name="cat">${c.give.map(id => `<option value="${h.esc(id)}">${h.esc(catName(id))}</option>`).join('')}</select></div>` : `<input type="hidden" name="cat" value="${h.esc(c.give[0])}">`}
       </form>` : ''}
       <div class="month-pick">
