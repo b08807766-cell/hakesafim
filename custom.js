@@ -1276,7 +1276,7 @@ document.addEventListener('click', async e => {
   if (!V2) return;
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-  const ui = { tab: 'all', per: '', cat: '', q: '', sel: '' };
+  const ui = { tab: 'all', per: 'all', cat: '', q: '', sel: '' };
   const dateOf = r => String(r.date || r.created_at || '').slice(0, 10);
   const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
   const today = () => new Date().toISOString().slice(0, 10);
@@ -1292,7 +1292,9 @@ document.addEventListener('click', async e => {
     const pers = [...new Set([cur, ...all.map(r => P.txKey(r)).filter(Boolean)])].sort().reverse();
     const per = ui.per || cur;
     const inPer = per === 'all' ? all : all.filter(r => P.txKey(r) === per);
-    const counted = inPer.filter(LazyApp.counted);
+    const sumKey = per === 'all' ? cur : per;
+    const inSum = all.filter(r => P.txKey(r) === sumKey);
+    const counted = inSum.filter(LazyApp.counted);
     const inc = counted.filter(r => r.kind === 'הכנסה').reduce((s, r) => s + (+r.amount || 0), 0);
     const exp = counted.filter(r => r.kind !== 'הכנסה').reduce((s, r) => s + (+r.amount || 0), 0);
     const left = inc - exp;
@@ -1302,8 +1304,9 @@ document.addEventListener('click', async e => {
     const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const max = top.length ? top[0][1] : 1;
     const waiting = inPer.filter(r => !r.category && LazyApp.counted(r)).length;
-    const skipped = inPer.length - counted.length;
-    const perLabel = per === 'all' ? 'כל הזמן' : P.label(per);
+    const skipped = inSum.length - counted.length;
+    const perLabel = per === 'all' ? 'כל התנועות' : P.label(per);
+    const sumLabel = P.label(sumKey);
 
     // לשוניות וסינון
     const tabs = [
@@ -1361,6 +1364,7 @@ document.addEventListener('click', async e => {
     return `${h.top('תנועות', perLabel)}
       <div class="v2-sum">
         <section class="v2-card v2-card--main">
+          <p class="v2-cap" style="margin:0 0 10px">${h.esc(sumLabel)}</p>
           <div class="v2-nums">
             <div><small><i class="dot inc"></i>נכנס</small><b class="ltr">${fmt(inc)}</b></div>
             <div><small><i class="dot"></i>יצא</small><b class="ltr">${fmt(exp)}</b></div>
@@ -1370,18 +1374,18 @@ document.addEventListener('click', async e => {
           <div class="v2-bars">${top.map(([k, v]) => `<div class="v2-bar"><span>${h.esc(k)}</span><b class="ltr">${fmt(v)}</b><i><em style="width:${Math.max(6, Math.round(v / max * 100))}%"></em></i></div>`).join('')}</div>` : ''}
         </section>
         <section class="v2-card v2-card--side">
-          <small>${left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${h.esc(perLabel)}</small>
+          <small>${left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${h.esc(sumLabel)}</small>
           <b class="v2-big ltr">${fmt(Math.abs(left))}</b>
           <div class="v2-tiles">
             ${waiting ? `<a class="v2-tile v2-tile--gold" href="#/x/sort"><b>${waiting}</b><small>מחכות לקטגוריה</small></a>` : `<div class="v2-tile v2-tile--gold"><b>${h.icon('check')}</b><small>הכל ממוין</small></div>`}
-            <div class="v2-tile"><b>${inPer.length}</b><small>תנועות</small></div>
+            <div class="v2-tile"><b>${inSum.length}</b><small>תנועות החודש</small></div>
             <div class="v2-tile"><b>${skipped}</b><small>לא נספרו</small></div>
           </div>
         </section>
       </div>
       <div class="v2-filters">
         <span class="v2-filters__lbl">סינון</span>
-        <select data-v2-per aria-label="חודש"><option value="all" ${per === 'all' ? 'selected' : ''}>כל הזמן</option>${pers.map(k => `<option value="${k}" ${k === per ? 'selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select>
+        <select data-v2-per aria-label="חודש"><option value="all" ${per === 'all' ? 'selected' : ''}>כל החודשים</option>${pers.map(k => `<option value="${k}" ${k === per ? 'selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select>
         <select data-v2-cat aria-label="קטגוריה"><option value="">כל הקטגוריות</option>${catList.map(c => `<option value="${h.esc(c.id)}" ${c.id === ui.cat ? 'selected' : ''}>${h.esc(c.name)}</option>`).join('')}</select>
         <div class="search v2-search">${h.icon('search')}<input type="search" data-v2-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
       </div>
@@ -1389,7 +1393,7 @@ document.addEventListener('click', async e => {
         <div class="v2-tabs">${tabs.map(([k, l, n]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-v2-tab="${k}">${l} <em>${n}</em></button>`).join('')}</div>
         <div class="v2-split">
           ${sel || innerWidth >= 1000 ? `<aside class="v2-detail" data-v2-detail>${detail(sel)}</aside>` : ''}
-          <div class="v2-list" data-v2-list>${list.map(row).join('') || '<div class="empty"><b>אין כאן תנועות</b>אפשר לבחור חודש אחר או לשונית אחרת.</div>'}</div>
+          <div class="v2-list" data-v2-list>${list.map((r, i) => { const k = P.txKey(r); const sep = per === 'all' && (i === 0 || P.txKey(list[i - 1]) !== k) ? `<div class="v2-sep" data-sep="${h.esc(k)}">${h.esc(P.label(k))}</div>` : ''; return sep + row(r); }).join('') || '<div class="empty"><b>אין כאן תנועות</b>אפשר לבחור חודש אחר או לשונית אחרת.</div>'}</div>
         </div>
         <div class="empty" data-v2-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
       </section>
@@ -1403,6 +1407,7 @@ document.addEventListener('click', async e => {
     const q = ui.q.trim().toLowerCase();
     let any = false;
     box.querySelectorAll('.v2r').forEach(a => { const ok = !q || a.dataset.t.includes(q); a.hidden = !ok; any = any || ok; });
+    box.querySelectorAll('.v2-sep').forEach(sp => { let n = sp.nextElementSibling, vis = false; while (n && !n.classList.contains('v2-sep')) { if (!n.hidden) vis = true; n = n.nextElementSibling; } sp.hidden = !vis; });
     const none = document.querySelector('[data-v2-none]');
     if (none) none.hidden = any || !box.querySelector('.v2r');
   }
