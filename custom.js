@@ -302,6 +302,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // ---------- תרשימים לסיכום החודשי (SVG פשוט, בלי ספריות) ----------
   const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
   const OTHER = '#9aa5ab';
+  const fmtS = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
   const kfmt = n => { const a = Math.abs(n); return a >= 1000 ? (Math.round(a / 100) / 10).toLocaleString('en-US') + 'K' : String(Math.round(a)); };
   const MONTHS_S = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
   const shortLabel = k => { const r = P.range(k); return MONTHS_S[r.from.getMonth()]; };
@@ -311,13 +312,29 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
   function compositionChart(h, items, total) {
     if (!items.length || total <= 0) return '';
-    const top = items.slice(0, 6);
-    const rest = items.slice(6).reduce((a, x) => a + x.used, 0);
-    const parts = top.map((x, i) => ({ name: x.c.name, id: x.c.id, v: x.used, color: SERIES[i] }));
+    const PIE = ['#0FA3B8', '#F47230', '#2E7DE0', '#F2A600', '#E25F8F', '#12805C', '#7A5AF8', '#B5651D'];
+    const top = items.slice(0, 8);
+    const rest = items.slice(8).reduce((a, x) => a + x.used, 0);
+    const parts = top.map((x, i) => ({ name: x.c.name, id: x.c.id, v: x.used, color: PIE[i] }));
     if (rest > 0) parts.push({ name: 'שאר הקטגוריות', v: rest, color: OTHER });
     const sum = parts.reduce((a, p) => a + p.v, 0);
-    return `<div class="ch-stack" role="img" aria-label="חלוקת ההוצאות לפי קטגוריה">${parts.map(p => `<i style="flex:${p.v};background:${p.color}" title="${h.esc(p.name)}: ${h.esc(h.money(p.v))} (${Math.round(p.v / sum * 100)}%)"></i>`).join('')}</div>
-      <ul class="ch-legend">${parts.map(p => `<li>${p.id ? `<a href="#/t/categories/${h.esc(p.id)}">` : '<span>'}<i style="background:${p.color}"></i><span class="n">${h.esc(p.name)}</span><span class="p">${Math.round(p.v / sum * 100)}%</span><b class="ltr">${h.money(p.v)}</b>${p.id ? '</a>' : '</span>'}</li>`).join('')}</ul>`;
+    // עוגה עם חור באמצע: כל פרוסה היא קשת על עיגול (stroke-dasharray), מתחילה למעלה ונעה עם כיוון השעון
+    const R = 70, C = 2 * Math.PI * R, GAP = parts.length > 1 ? 2 : 0;
+    let off = 0;
+    const arcs = parts.map(p => {
+      const len = p.v / sum * C;
+      const seg = `<circle r="${R}" cx="100" cy="100" fill="none" stroke="${p.color}" stroke-width="34" stroke-dasharray="${Math.max(0, len - GAP).toFixed(2)} ${(C - Math.max(0, len - GAP)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${h.esc(p.name)}: ${h.esc(h.money(p.v))} (${Math.round(p.v / sum * 100)}%)</title></circle>`;
+      off += len;
+      return seg;
+    }).join('');
+    const big = parts[0];
+    return `<div class="pie">
+      <div class="pie__ring" role="img" aria-label="חלוקת ההוצאות לפי קטגוריה. הכי גדולה: ${h.esc(big.name)}, ${Math.round(big.v / sum * 100)}%">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><g transform="rotate(-90 100 100)">${arcs}</g></svg>
+        <div class="pie__mid"><small>סה"כ הוצאות</small><b class="ltr">${fmtS(sum)}</b><span>${parts.length === 1 ? 'קטגוריה אחת' : items.length + ' קטגוריות'}</span></div>
+      </div>
+      <ul class="ch-legend pie__legend">${parts.map(p => `<li>${p.id ? `<a href="#/t/categories/${h.esc(p.id)}">` : '<span>'}<i style="background:${p.color}"></i><span class="n">${h.esc(p.name)}</span><span class="p">${Math.round(p.v / sum * 100)}%</span><b class="ltr">${fmtS(p.v)}</b>${p.id ? '</a>' : '</span>'}</li>`).join('')}</ul>
+    </div>`;
   }
 
   // קצב ההוצאות לאורך החודש מול קצב התקציב
