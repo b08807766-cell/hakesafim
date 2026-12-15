@@ -57,6 +57,14 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // שם שנתתם לכרטיס (settings.card_names), ואם אין: שם החברה ו-4 הספרות
   LazyApp.cardName = (n, account) => { const m = (LazyApp.helpers && LazyApp.helpers.settings && LazyApp.helpers.settings.card_names) || {}; return (m[n] && String(m[n]).trim()) || `${account || 'כרטיס'} ${n}`; };
   LazyApp.cardLabel = r => { const n = LazyApp.cardOf(r); return n ? LazyApp.cardName(n, r.account) : ''; };
+  // כמה יצא בכל כרטיס בחודש מסוים, מול התקציב של הכרטיס (settings.card_budgets)
+  LazyApp.cardTotals = (h, key) => {
+    const budgets = (h.settings && h.settings.card_budgets) || {};
+    const map = {};
+    for (const r of h.rows.tx || []) { const n = LazyApp.cardOf(r); if (n && !map[n]) map[n] = { n, account: r.account, sum: 0, cnt: 0, budget: +budgets[n] || 0 }; }
+    for (const r of h.rows.tx || []) { const n = LazyApp.cardOf(r); if (!n || r.kind === 'הכנסה' || !LazyApp.counted(r) || LazyApp.period.txKey(r) !== key) continue; map[n].sum += +r.amount || 0; map[n].cnt++; }
+    return Object.values(map).sort((a, b) => b.sum - a.sum);
+  };
   // כללי סכום: העברה כללית (בלי שם מקבל) מזוהה לפי הסכום. למשל "העברה מהחשבון" מעל ₪ 4,000 = שכר דירה
   LazyApp.amountRule = (r, settings) => {
     const rules = Array.isArray(settings && settings.amount_rules) ? settings.amount_rules : [];
@@ -156,6 +164,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       </section>
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
+      ${LazyApp.homeCards ? LazyApp.homeCards(h) : ''}
       ${LazyApp.homePie ? LazyApp.homePie(h) : ''}
       ${LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''}
       ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.toGive; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}${mz.expTotal ? ' (אחרי ' + mz.expected.map(x => x.name).join(' ו') + ')' : ''}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
@@ -321,6 +330,20 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
   // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
   // עוגה של החודש הנוכחי למסך הבית
+  LazyApp.homeCards = h => {
+    const list = LazyApp.cardTotals(h, P.now()).filter(c => c.sum > 0 || c.budget);
+    if (!list.length) return '';
+    const topC = list[0];
+    const warn = list.filter(c => c.budget && c.sum >= c.budget * 0.8);
+    const name = c => h.esc(LazyApp.cardName(c.n, c.account));
+    return `<a class="card home-cards" href="#/t/tx">
+      <span class="home-cards__ic">${h.icon('card')}</span>
+      <span class="home-cards__main"><b>החודש יצא הכי הרבה מ${name(topC)}: <bdi class="ltr">${fmtS(topC.sum)}</bdi></b>
+        <small>${list.map(c => `${name(c)} <bdi class="ltr">${fmtS(c.sum)}</bdi>${c.budget ? ' מתוך <bdi class="ltr">' + fmtS(c.budget) + '</bdi>' : ''}`).join(' · ')}</small>
+        ${warn.map(c => `<em class="${c.sum > c.budget ? 'over' : 'warn'}">${name(c)}: ${c.sum > c.budget ? 'חריגה של <bdi class="ltr">' + fmtS(c.sum - c.budget) + '</bdi> מהתקציב' : Math.round(c.sum / c.budget * 100) + '% מהתקציב, נשארו <bdi class="ltr">' + fmtS(c.budget - c.sum) + '</bdi>'}</em>`).join('')}
+      </span></a>`;
+  };
+
   LazyApp.homePie = h => {
     const cur = P.now();
     const cats = h.rows.categories || [];
@@ -1431,10 +1454,7 @@ document.addEventListener('click', async e => {
     if (ui.cat) list = list.filter(r => r.category === ui.cat);
     if (ui.card) list = list.filter(r => LazyApp.cardOf(r) === ui.card);
     // כרטיסי האשראי: כמה יצא בכל כרטיס בחודש של הסיכום
-    const cardMap = {};
-    for (const r of all) { const n = LazyApp.cardOf(r); if (n && !cardMap[n]) cardMap[n] = { n, account: r.account, sum: 0, cnt: 0 }; }
-    for (const r of counted) { const n = LazyApp.cardOf(r); if (n && r.kind !== 'הכנסה') { cardMap[n].sum += +r.amount || 0; cardMap[n].cnt++; } }
-    const cardList = Object.values(cardMap).sort((a, b) => b.sum - a.sum);
+    const cardList = LazyApp.cardTotals(h, sumKey);
     const sel = list.find(r => r.id === ui.sel) || (innerWidth >= 1000 ? list[0] : null);
 
     const row = r => {
@@ -1508,9 +1528,9 @@ document.addEventListener('click', async e => {
         <div class="search v2-search">${h.icon('search')}<input type="search" data-v2-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
       </div>
       ${cardList.length ? `<section class="v2-cards">
-        <div class="v2-cards__head"><h3>${h.icon('card')}כמה יצא בכל כרטיס · ${h.esc(sumLabel)}</h3><button type="button" class="v2-cards__edit" data-v2-names>${ui.names ? 'סגירה' : 'שמות לכרטיסים'}</button></div>
-        <div class="v2-cards__list">${cardList.map(c => `<button type="button" class="v2-cardchip${c.n === ui.card ? ' on' : ''}" data-v2-cardchip="${c.n}"><span>${h.esc(LazyApp.cardName(c.n, c.account))}</span><b class="ltr">${fmt(c.sum)}</b><small>${c.cnt} תנועות</small></button>`).join('')}</div>
-        ${ui.names ? `<div class="v2-cards__names">${cardList.map(c => `<label><span><bdi>${h.esc(c.account || 'כרטיס')} ${c.n}</bdi></span><input data-cardname="${c.n}" maxlength="30" value="${h.esc(((h.settings.card_names || {})[c.n]) || '')}" placeholder="למשל: הכרטיס שלי"></label>`).join('')}<p class="muted">השם נשמר לבד כשיוצאים מהשדה.</p></div>` : ''}
+        <div class="v2-cards__head"><h3>${h.icon('card')}כמה יצא בכל כרטיס · ${h.esc(sumLabel)}</h3><button type="button" class="v2-cards__edit" data-v2-names>${ui.names ? 'סגירה' : 'שמות ותקציב'}</button></div>
+        <div class="v2-cards__list">${cardList.map(c => `<button type="button" class="v2-cardchip${c.n === ui.card ? ' on' : ''}" data-v2-cardchip="${c.n}"><span>${h.esc(LazyApp.cardName(c.n, c.account))}</span><b class="ltr">${fmt(c.sum)}</b><small>${c.budget ? `מתוך ${fmt(c.budget)} · ${c.sum > c.budget ? 'חריגה של ' + fmt(c.sum - c.budget) : 'נשארו ' + fmt(c.budget - c.sum)}` : c.cnt + ' תנועות'}</small>${c.budget ? `<i class="v2-cardchip__bar ${c.sum > c.budget ? 'over' : c.sum >= c.budget * 0.8 ? 'warn' : ''}"><i style="width:${Math.min(100, Math.round(c.sum / c.budget * 100))}%"></i></i>` : ''}</button>`).join('')}</div>
+        ${ui.names ? `<div class="v2-cards__names">${cardList.map(c => `<label><span><bdi>${h.esc(c.account || 'כרטיס')} ${c.n}</bdi></span><input data-cardname="${c.n}" maxlength="30" value="${h.esc(((h.settings.card_names || {})[c.n]) || '')}" placeholder="שם, למשל: הכרטיס שלי" aria-label="שם לכרטיס ${c.n}"><span class="v2-cards__bud"><input data-cardbudget="${c.n}" type="number" inputmode="numeric" min="0" dir="ltr" value="${c.budget || ''}" placeholder="תקציב" aria-label="תקציב חודשי לכרטיס ${c.n}"><em>₪</em></span></label>`).join('')}<p class="muted">שם ותקציב חודשי לכל כרטיס. נשמר לבד כשיוצאים מהשדה. כשכרטיס מגיע ל-80% מהתקציב, ושוב כשהוא חורג, תקבל התראה במייל ובמחשב.</p></div>` : ''}
       </section>` : ''}
       <section class="v2-panel">
         <div class="v2-tabs">${tabs.map(([k, l, n]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-v2-tab="${k}">${l} <em>${n}</em></button>`).join('')}</div>
@@ -1540,6 +1560,13 @@ document.addEventListener('click', async e => {
     if (e.target.matches('[data-v2-per]')) { ui.per = e.target.value; ui.sel = ''; rerender(); }
     if (e.target.matches('[data-v2-cat]')) { ui.cat = e.target.value; ui.sel = ''; rerender(); }
     if (e.target.matches('[data-v2-card]')) { ui.card = e.target.value; ui.sel = ''; rerender(); }
+    if (e.target.matches('[data-cardbudget]')) {
+      const h = LazyApp.helpers;
+      const m = { ...(h.settings.card_budgets || {}) };
+      const v = Math.max(0, Math.round(+e.target.value || 0));
+      if (v) m[e.target.dataset.cardbudget] = v; else delete m[e.target.dataset.cardbudget];
+      LazyApp.saveSettings({ card_budgets: m }).then(() => { h.toast(v ? 'התקציב נשמר' : 'התקציב נמחק'); rerender(); }, () => h.toast('השמירה נכשלה'));
+    }
     if (e.target.matches('[data-cardname]')) {
       const h = LazyApp.helpers;
       const m = { ...(h.settings.card_names || {}) };
