@@ -54,7 +54,9 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const n = String(r.ext_id).replace(/^pend:/, '').split(':')[1] || '';
     return /\d{4}$/.test(n) ? n.slice(-4) : '';
   };
-  LazyApp.cardLabel = r => { const n = LazyApp.cardOf(r); return n ? `${r.account || 'כרטיס'} ${n}` : ''; };
+  // שם שנתתם לכרטיס (settings.card_names), ואם אין: שם החברה ו-4 הספרות
+  LazyApp.cardName = (n, account) => { const m = (LazyApp.helpers && LazyApp.helpers.settings && LazyApp.helpers.settings.card_names) || {}; return (m[n] && String(m[n]).trim()) || `${account || 'כרטיס'} ${n}`; };
+  LazyApp.cardLabel = r => { const n = LazyApp.cardOf(r); return n ? LazyApp.cardName(n, r.account) : ''; };
   // כללי סכום: העברה כללית (בלי שם מקבל) מזוהה לפי הסכום. למשל "העברה מהחשבון" מעל ₪ 4,000 = שכר דירה
   LazyApp.amountRule = (r, settings) => {
     const rules = Array.isArray(settings && settings.amount_rules) ? settings.amount_rules : [];
@@ -334,7 +336,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     return `<section class="card fin-card home-pie"><div class="home-pie__head"><h3>לאן הלך הכסף החודש</h3><a href="#/x/summary?m=${cur}">לסיכום המלא</a></div>${compositionChart(h, items, total)}</section>`;
   };
 
-  function compositionChart(h, items, total) {
+  function compositionChart(h, items, total, mid = 'סה"כ הוצאות', ariaWhat = 'ההוצאות') {
     if (!items.length || total <= 0) return '';
     const PIE = ['#0FA3B8', '#F47230', '#2E7DE0', '#F2A600', '#E25F8F', '#12805C', '#7A5AF8', '#B5651D'];
     const top = items.slice(0, 8);
@@ -353,9 +355,9 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     }).join('');
     const big = parts[0];
     return `<div class="pie">
-      <div class="pie__ring" role="img" aria-label="חלוקת ההוצאות לפי קטגוריה. הכי גדולה: ${h.esc(big.name)}, ${Math.round(big.v / sum * 100)}%">
+      <div class="pie__ring" role="img" aria-label="חלוקת ${ariaWhat} לפי קטגוריה. הכי גדולה: ${h.esc(big.name)}, ${Math.round(big.v / sum * 100)}%">
         <svg viewBox="0 0 200 200" aria-hidden="true"><g transform="rotate(-90 100 100)">${arcs}</g></svg>
-        <div class="pie__mid"><small>סה"כ הוצאות</small><b class="ltr">${fmtS(sum)}</b><span>${parts.length === 1 ? 'קטגוריה אחת' : items.length + ' קטגוריות'}</span></div>
+        <div class="pie__mid"><small>${mid}</small><b class="ltr">${fmtS(sum)}</b><span>${parts.length === 1 ? 'קטגוריה אחת' : items.length + ' קטגוריות'}</span></div>
       </div>
       <ul class="ch-legend pie__legend">${parts.map(p => `<li>${p.id ? `<a href="#/t/categories/${h.esc(p.id)}">` : '<span>'}<i style="background:${p.color}"></i><span class="n">${h.esc(p.name)}</span><span class="p">${Math.round(p.v / sum * 100)}%</span><b class="ltr">${fmtS(p.v)}</b>${p.id ? '</a>' : '</span>'}</li>`).join('')}</ul>
     </div>`;
@@ -478,6 +480,14 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       <section class="card fin-card"><h3>לאן הלך הכסף</h3>
         ${compositionChart(h, [...byCat].sort((a, b) => b.used - a.used), d.spent) || '<div class="empty">אין הוצאות בחודש הזה</div>'}
       </section>
+      ${(() => {
+        const cats = h.rows.categories || [];
+        const by = {};
+        for (const r of h.rows.tx || []) if (r.kind === 'הכנסה' && LazyApp.counted(r) && P.txKey(r) === key) by[r.category || ''] = (by[r.category || ''] || 0) + num(r.amount);
+        const items = Object.entries(by).filter(([, v]) => v > 0).map(([id, used]) => ({ c: cats.find(c => c.id === id) || { id: '', name: 'הכנסה בלי קטגוריה' }, used })).sort((a, b) => b.used - a.used);
+        const tot = items.reduce((a, x) => a + x.used, 0);
+        return tot ? `<section class="card fin-card"><h3>מאיפה נכנס הכסף</h3>${compositionChart(h, items, tot, 'סה"כ הכנסות', 'ההכנסות')}</section>` : '';
+      })()}
 
       ${(() => { const c = paceChart(h, d, key, d.budget); return c ? `<section class="card fin-card"><h3>קצב ההוצאות בחודש</h3>${c}</section>` : ''; })()}
 
@@ -1375,7 +1385,7 @@ document.addEventListener('click', async e => {
   if (!V2) return;
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-  const ui = { tab: 'all', per: 'all', cat: '', q: '', sel: '' };
+  const ui = { tab: 'all', per: 'all', cat: '', card: '', q: '', sel: '', names: false };
   const dateOf = r => String(r.date || r.created_at || '').slice(0, 10);
   const fmt = n => '\u2066₪ ' + Math.round(n).toLocaleString('en-US') + '\u2069';
   const today = () => new Date().toISOString().slice(0, 10);
@@ -1419,16 +1429,22 @@ document.addEventListener('click', async e => {
     if (ui.tab === 'inc') list = list.filter(r => r.kind === 'הכנסה');
     if (ui.tab === 'wait') list = list.filter(r => !r.category && LazyApp.counted(r));
     if (ui.cat) list = list.filter(r => r.category === ui.cat);
+    if (ui.card) list = list.filter(r => LazyApp.cardOf(r) === ui.card);
+    // כרטיסי האשראי: כמה יצא בכל כרטיס בחודש של הסיכום
+    const cardMap = {};
+    for (const r of all) { const n = LazyApp.cardOf(r); if (n && !cardMap[n]) cardMap[n] = { n, account: r.account, sum: 0, cnt: 0 }; }
+    for (const r of counted) { const n = LazyApp.cardOf(r); if (n && r.kind !== 'הכנסה') { cardMap[n].sum += +r.amount || 0; cardMap[n].cnt++; } }
+    const cardList = Object.values(cardMap).sort((a, b) => b.sum - a.sum);
     const sel = list.find(r => r.id === ui.sel) || (innerWidth >= 1000 ? list[0] : null);
 
     const row = r => {
       const isInc = r.kind === 'הכנסה';
       const cat = cats[r.category] || '';
       const card = LazyApp.cardOf(r);
-      const text = [r.desc, r.note, cat, r.notes, r.source, r.who, card && 'כרטיס ' + card, r.account].filter(Boolean).join(' ').toLowerCase();
+      const text = [r.desc, r.note, cat, r.notes, r.source, r.who, card && 'כרטיס ' + card, card && LazyApp.cardLabel(r), r.account].filter(Boolean).join(' ').toLowerCase();
       return `<button type="button" class="v2r ${isInc ? 'inc' : 'exp'}${sel && r.id === sel.id ? ' on' : ''}${LazyApp.counted(r) ? '' : ' skip'}" data-v2-sel="${h.esc(r.id)}" data-t="${h.esc(text)}">
         <span class="v2r__ic">${h.icon(isInc ? 'coins' : 'wallet')}</span>
-        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${card ? ` · <span class="tx-card">${h.icon('card')}${card}</span>` : ''}</small></span>
+        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${card ? ` · <span class="tx-card">${h.icon('card')}<bdi>${h.esc(LazyApp.cardLabel(r))}</bdi></span>` : ''}</small></span>
         <span class="v2r__amt ltr">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</span></button>`;
     };
 
@@ -1488,8 +1504,14 @@ document.addEventListener('click', async e => {
         <span class="v2-filters__lbl">סינון</span>
         <select data-v2-per aria-label="חודש"><option value="all" ${per === 'all' ? 'selected' : ''}>כל החודשים</option>${pers.map(k => `<option value="${k}" ${k === per ? 'selected' : ''}>${h.esc(P.label(k))}</option>`).join('')}</select>
         <select data-v2-cat aria-label="קטגוריה"><option value="">כל הקטגוריות</option>${catList.map(c => `<option value="${h.esc(c.id)}" ${c.id === ui.cat ? 'selected' : ''}>${h.esc(c.name)}</option>`).join('')}</select>
+        ${cardList.length ? `<select data-v2-card aria-label="כרטיס אשראי"><option value="">כל הכרטיסים</option>${cardList.map(c => `<option value="${c.n}" ${c.n === ui.card ? 'selected' : ''}>${h.esc(LazyApp.cardName(c.n, c.account))}</option>`).join('')}</select>` : ''}
         <div class="search v2-search">${h.icon('search')}<input type="search" data-v2-q value="${h.esc(ui.q)}" placeholder="חיפוש: סופר, חשמל, שם החנות..." aria-label="חיפוש"></div>
       </div>
+      ${cardList.length ? `<section class="v2-cards">
+        <div class="v2-cards__head"><h3>${h.icon('card')}כמה יצא בכל כרטיס · ${h.esc(sumLabel)}</h3><button type="button" class="v2-cards__edit" data-v2-names>${ui.names ? 'סגירה' : 'שמות לכרטיסים'}</button></div>
+        <div class="v2-cards__list">${cardList.map(c => `<button type="button" class="v2-cardchip${c.n === ui.card ? ' on' : ''}" data-v2-cardchip="${c.n}"><span>${h.esc(LazyApp.cardName(c.n, c.account))}</span><b class="ltr">${fmt(c.sum)}</b><small>${c.cnt} תנועות</small></button>`).join('')}</div>
+        ${ui.names ? `<div class="v2-cards__names">${cardList.map(c => `<label><span><bdi>${h.esc(c.account || 'כרטיס')} ${c.n}</bdi></span><input data-cardname="${c.n}" maxlength="30" value="${h.esc(((h.settings.card_names || {})[c.n]) || '')}" placeholder="למשל: הכרטיס שלי"></label>`).join('')}<p class="muted">השם נשמר לבד כשיוצאים מהשדה.</p></div>` : ''}
+      </section>` : ''}
       <section class="v2-panel">
         <div class="v2-tabs">${tabs.map(([k, l, n]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-v2-tab="${k}">${l} <em>${n}</em></button>`).join('')}</div>
         <div class="v2-split">
@@ -1517,8 +1539,19 @@ document.addEventListener('click', async e => {
   document.addEventListener('change', e => {
     if (e.target.matches('[data-v2-per]')) { ui.per = e.target.value; ui.sel = ''; rerender(); }
     if (e.target.matches('[data-v2-cat]')) { ui.cat = e.target.value; ui.sel = ''; rerender(); }
+    if (e.target.matches('[data-v2-card]')) { ui.card = e.target.value; ui.sel = ''; rerender(); }
+    if (e.target.matches('[data-cardname]')) {
+      const h = LazyApp.helpers;
+      const m = { ...(h.settings.card_names || {}) };
+      const v = e.target.value.trim().slice(0, 30);
+      if (v) m[e.target.dataset.cardname] = v; else delete m[e.target.dataset.cardname];
+      LazyApp.saveSettings({ card_names: m }).then(() => { h.toast('השם נשמר'); rerender(); }, () => h.toast('השמירה נכשלה'));
+    }
   });
   document.addEventListener('click', e => {
+    const cc = e.target.closest('[data-v2-cardchip]');
+    if (cc) { ui.card = ui.card === cc.dataset.v2Cardchip ? '' : cc.dataset.v2Cardchip; ui.sel = ''; rerender(); return; }
+    if (e.target.closest('[data-v2-names]')) { ui.names = !ui.names; rerender(); return; }
     const t = e.target.closest('[data-v2-tab]');
     if (t) { ui.tab = t.dataset.v2Tab; ui.sel = ''; rerender(); return; }
     if (e.target.closest('[data-v2-close]')) { ui.sel = ''; rerender(); return; }
