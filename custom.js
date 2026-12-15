@@ -147,6 +147,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       </section>
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
+      ${LazyApp.homePie ? LazyApp.homePie(h) : ''}
       ${LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''}
       ${(() => { if (!LazyApp.maaser) return ''; const mz = LazyApp.maaser.calc(h); const b = mz.toGive; return `<a class="sum-ready mz-home" href="#/x/maaser">${h.icon('coins')}<span><b>מעשר: ${b > 0.5 ? `נשאר להפריש ${h.money(b)}${mz.expTotal ? ' (אחרי ' + mz.expected.map(x => x.name).join(' ו') + ')' : ''}` : b < -0.5 ? `יתרת זכות של ${h.money(-b)}` : 'הכל מופרש'}</b><small>לחשבון המעשר ולרישום הפרשה</small></span></a>`; })()}
       ${LazyApp.passCard ? LazyApp.passCard(h) : ''}
@@ -310,6 +311,22 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   const colPath = (x, y, w, h) => { if (h <= 0) return ''; const r = Math.min(4, w / 2, h); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
 
   // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
+  // עוגה של החודש הנוכחי למסך הבית
+  LazyApp.homePie = h => {
+    const cur = P.now();
+    const cats = h.rows.categories || [];
+    const by = {};
+    for (const r of h.rows.tx || []) {
+      if (r.kind === 'הכנסה' || !LazyApp.counted(r) || P.txKey(r) !== cur) continue;
+      const k = r.category || '';
+      by[k] = (by[k] || 0) + (+r.amount || 0);
+    }
+    const items = Object.entries(by).filter(([, v]) => v > 0).map(([id, used]) => ({ c: cats.find(c => c.id === id) || { id: '', name: 'מחכות לקטגוריה' }, used })).sort((a, b) => b.used - a.used);
+    const total = items.reduce((a, x) => a + x.used, 0);
+    if (!total) return '';
+    return `<section class="card fin-card home-pie"><div class="home-pie__head"><h3>לאן הלך הכסף החודש</h3><a href="#/x/summary?m=${cur}">לסיכום המלא</a></div>${compositionChart(h, items, total)}</section>`;
+  };
+
   function compositionChart(h, items, total) {
     if (!items.length || total <= 0) return '';
     const PIE = ['#0FA3B8', '#F47230', '#2E7DE0', '#F2A600', '#E25F8F', '#12805C', '#7A5AF8', '#B5651D'];
