@@ -974,3 +974,9 @@ textarea.nx-in { height: auto; padding: 12px 16px; border-radius: 18px; resize: 
 .home-bank__fc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 8px 0 0; font-size: 15px; }
 .home-bank__fc i { display: inline-block; width: 18px; border-top: 2px dashed var(--accent, var(--c-blue)); transform: translateY(-4px); }
 .home-bank__fc small { flex-basis: 100%; font-size: 13px; opacity: .7; }
+.v2-bankline { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent, var(--c-blue)) 8%, transparent); font-size: 15px; }
+.v2-bankline summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; cursor: pointer; list-style: none; }
+.v2-bankline summary::-webkit-details-marker { display: none; }
+.v2-bankline summary b { font-size: 17px; }
+.v2-bankline summary em { margin-inline-start: auto; font-style: normal; font-size: 14px; color: var(--accent, var(--c-blue)); text-decoration: underline; }
+.v2-bankline p { margin: 8px 0 0; line-height: 1.5; }

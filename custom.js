@@ -339,6 +339,15 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     await LazyApp.saveSettings({ bank_low: v, alerted_low: false });
     LazyApp.helpers.toast(v ? `נשמר: תקבל מייל כשהיתרה יורדת מתחת ל-${v.toLocaleString('en-US')} ₪` : 'ההתראה כובתה');
   });
+  // שורה קצרה ליד "החודש בפלוס": היתרה האמיתית בבנק, והסבר למה זה מספר אחר
+  LazyApp.bankLine = h => {
+    const b = h.settings && h.settings.bank_balance;
+    if (!b || typeof b.amount !== 'number') return '';
+    return `<details class="v2-bankline"><summary><span>יתרה בבנק עכשיו</span><b class="ltr ${b.amount < 0 ? 'neg' : ''}">${b.amount < 0 ? '−' : ''}${fmtS(Math.abs(b.amount))}</b><em>למה זה שונה?</em></summary>
+      <p>"החודש בפלוס" הוא רק החשבון של החודש הזה: כמה נכנס פחות כמה יצא. הוא מתחיל כל חודש מאפס.</p>
+      <p>היתרה בבנק כוללת גם את מה שנשאר או חסר מהחודשים הקודמים, את חיוב האשראי הרגיל על קניות של החודש הקודם, ולא כוללת מה ששילמתם במזומן.</p></details>`;
+  };
+
   LazyApp.homeBank = h => {
     const b = h.settings && h.settings.bank_balance;
     if (!b || typeof b.amount !== 'number') return '';
@@ -1597,13 +1606,14 @@ document.addEventListener('click', async e => {
           <div class="v2-nums">
             <div><small><i class="dot inc"></i>נכנס</small><b class="ltr">${fmt(inc)}</b></div>
             <div><small><i class="dot"></i>יצא</small><b class="ltr">${fmt(exp)}</b></div>
-            <div><small><i class="dot gold"></i>נשאר</small><b class="ltr ${left < 0 ? 'neg' : ''}">${left < 0 ? '−' : ''}${fmt(Math.abs(left))}</b></div>
+            <div><small><i class="dot gold"></i>${left < 0 ? 'החודש במינוס' : 'החודש בפלוס'}</small><b class="ltr ${left < 0 ? 'neg' : ''}">${left < 0 ? '−' : ''}${fmt(Math.abs(left))}</b></div>
           </div>
+          ${LazyApp.bankLine ? LazyApp.bankLine(h) : ''}
           ${top.length ? `<p class="v2-cap">לאן הלך הכסף, לפי קטגוריה</p>
           <div class="v2-bars">${top.map(([k, v]) => `<div class="v2-bar"><span>${h.esc(k)}</span><b class="ltr">${fmt(v)}</b><i><em style="width:${Math.max(6, Math.round(v / max * 100))}%"></em></i></div>`).join('')}</div>` : ''}
         </section>
         <section class="v2-card v2-card--side">
-          <small>${left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${h.esc(sumLabel)}</small>
+          <small>${left >= 0 ? 'יצא לכם בפלוס' : 'יצא לכם במינוס'} · ${h.esc(sumLabel)}</small>
           <b class="v2-big ltr">${fmt(Math.abs(left))}</b>
           <div class="v2-tiles">
             ${waiting ? `<a class="v2-tile v2-tile--gold" href="#/x/sort"><b>${waiting}</b><small>מחכות לקטגוריה</small></a>` : `<div class="v2-tile v2-tile--gold"><b>${h.icon('check')}</b><small>הכל ממוין</small></div>`}
@@ -1753,10 +1763,10 @@ document.addEventListener('click', async e => {
     const avgExp = avg.length ? avg.reduce((a, s) => a + s.exp, 0) / avg.length : 0;
     return `${h.top('דוחות', P.label(k))}
       ${strip({
-        nums: [['נכנס', d.inc, 'inc'], ['יצא', d.exp], ['נשאר', d.left, 'gold']],
+        nums: [['נכנס', d.inc, 'inc'], ['יצא', d.exp], [d.left < 0 ? 'החודש במינוס' : 'החודש בפלוס', d.left, 'gold']],
         cap: 'מאיפה נכנס הכסף',
         bars: sorted(d.incBy).slice(0, 4),
-        side: { label: `${d.left >= 0 ? 'נשאר לכם' : 'חרגתם ב'} · ${P.label(k)}`, value: d.left, tiles: [
+        side: { label: `${d.left >= 0 ? 'יצא לכם בפלוס' : 'יצא לכם במינוס'} · ${P.label(k)}`, value: d.left, tiles: [
           { b: sfmt(avgExp).replace('₪ ', '₪\u00a0'), s: 'ממוצע הוצאות בחודש', gold: true },
           { b: d.tx.length, s: 'תנועות' },
           { b: (d.tx.filter(r => !r.category)).length, s: 'בלי קטגוריה', href: '#/x/sort' }
