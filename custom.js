@@ -361,23 +361,39 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const low = +h.settings.bank_low || 0;
     let chart = '';
     if (pts.length >= 3) {
-      const W = 320, Hh = 96, pad = 6;
-      const vals = pts.map(p => p[1]).concat(low ? [low] : [], [0]);
+      const W = 320, Hh = 110, pad = 6;
+      const DAY = 864e5, dOf = k => new Date(k + 'T12:00:00');
+      const end = new Date(st.getFullYear(), st.getMonth() + 1, S - 1, 12);
+      const N = Math.round((end - dOf(iso(st))) / DAY) + 1;
+      const di = k => Math.round((dOf(k) - dOf(iso(st))) / DAY);
+      // צפי עד סוף החודש: חיובי האשראי בתאריך שלהם, וההפרשות הקבועות שעוד לא ירדו (למשל חברים ב-20)
+      const ev = up.map(x => ({ k: new Date(x.date).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' }), v: -x.sum }));
+      try { const mz = LazyApp.maaser && LazyApp.maaser.calc(h); for (const x of (mz && mz.expected) || []) if (x.day) { const k = iso(new Date(st.getFullYear(), st.getMonth() + (x.day < S ? 1 : 0), x.day)); ev.push({ k, v: -x.amount }); } } catch (_) { /* בלי צפי מעשר */ }
+      const todayK = iso(t0), endK = iso(end);
+      const fut = [[todayK, b.amount]];
+      let run = b.amount;
+      for (const e of ev.filter(e => e.k > todayK && e.k <= endK).sort((a, c) => a.k.localeCompare(c.k))) { fut.push([e.k, run]); run += e.v; fut.push([e.k, run]); }
+      if (fut[fut.length - 1][0] !== endK) fut.push([endK, run]);
+      const hasFut = fut.length > 2 || run !== b.amount;
+      const vals = pts.map(p => p[1]).concat(hasFut ? fut.map(p => p[1]) : [], low ? [low] : [], [0]);
       const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx - mn) || 1;
-      const X = i => W - pad - i * (W - 2 * pad) / (pts.length - 1); // מימין לשמאל: היום הראשון מימין
+      const X = k => W - pad - di(k) * (W - 2 * pad) / Math.max(1, N - 1); // מימין לשמאל: היום הראשון מימין
       const Y = v => pad + (mx - v) * (Hh - 2 * pad) / rg;
-      const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+      const path = arr => arr.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+      const line = path(pts);
       const minP = pts.reduce((a, p) => p[1] < a[1] ? p : a, pts[0]);
       const dd = k => `${+k.slice(8, 10)}/${+k.slice(5, 7)}`;
-      chart = `<figure class="home-bank__chart"><figcaption>היתרה מתחילת החודש</figcaption>
-        <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="תרשים היתרה בבנק מ-${dd(pts[0][0])} עד היום. הכי נמוך: ${Math.round(minP[1])} שקלים ב-${dd(minP[0])}">
+      chart = `<figure class="home-bank__chart"><figcaption>היתרה מתחילת החודש${hasFut ? ', והצפי עד סופו' : ''}</figcaption>
+        <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="תרשים היתרה בבנק מ-${dd(pts[0][0])} עד היום. הכי נמוך: ${Math.round(minP[1])} שקלים ב-${dd(minP[0])}.${hasFut ? ` צפי לסוף החודש: ${Math.round(run)} שקלים.` : ''}">
           ${mn < 0 ? `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="z"/>` : ''}
           ${low ? `<line x1="0" x2="${W}" y1="${Y(low)}" y2="${Y(low)}" class="lo"/>` : ''}
-          <path d="${line} L${X(pts.length - 1).toFixed(1)},${Hh} L${X(0).toFixed(1)},${Hh} Z" class="ar"/>
+          <path d="${line} L${X(pts[pts.length - 1][0]).toFixed(1)},${Hh} L${X(pts[0][0]).toFixed(1)},${Hh} Z" class="ar"/>
           <path d="${line}" class="ln"/>
-          <circle cx="${X(pts.length - 1)}" cy="${Y(b.amount)}" r="4" class="dot"/>
+          ${hasFut ? `<path d="${path(fut)}" class="fc${run < 0 ? ' fc--neg' : ''}"/><circle cx="${X(endK)}" cy="${Y(run)}" r="3.5" class="fdot${run < 0 ? ' fc--neg' : ''}"/>` : ''}
+          <circle cx="${X(todayK)}" cy="${Y(b.amount)}" r="4" class="dot"/>
         </svg>
-        <div class="home-bank__axis"><span>${dd(pts[0][0])}</span><span>הכי נמוך: <b class="ltr">${minP[1] < 0 ? '−' : ''}${fmtS(Math.abs(minP[1]))}</b> ב-${dd(minP[0])}</span><span>היום</span></div></figure>`;
+        <div class="home-bank__axis"><span>${dd(iso(st))}</span><span>הכי נמוך: <b class="ltr">${minP[1] < 0 ? '−' : ''}${fmtS(Math.abs(minP[1]))}</b> ב-${dd(minP[0])}</span><span>${dd(endK)}</span></div>
+        ${hasFut ? `<p class="home-bank__fc"><i></i>צפי ל-${dd(endK)}, לפי האשראי וההפרשות הקבועות: <b class="ltr ${neg(run)}">${run < 0 ? '−' : ''}${fmtS(Math.abs(run))}</b><small>בלי משכורות והוצאות חדשות</small></p>` : ''}</figure>`;
     }
     const lowRow = `<label class="home-bank__low">${h.icon('bell')}<span>מייל כשהיתרה יורדת מתחת ל-</span><span class="home-bank__lowin"><input type="number" inputmode="numeric" min="0" step="100" dir="ltr" data-banklow value="${low || ''}" placeholder="למשל 1000" aria-label="סכום להתראה על יתרה נמוכה"><span>₪</span></span></label>`;
     return `<section class="card home-bank">
@@ -1209,8 +1225,22 @@ document.addEventListener('click', async e => {
         ${histMonths.length ? histMonths.map((x, i) => `<details class="mz-hist"${i === 0 ? ' open' : ''}><summary><b>${h.esc(P.label(x.k))}</b><span class="ltr">${fmt(x.given)}</span></summary>
           ${x.giveTx.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(toOf(r))}</b><small>${h.esc(String(r.date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/'))} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${fmt(r.amount)}</b></a>`).join('')}
         </details>`).join('') : '<div class="empty">עוד לא נרשמו הפרשות</div>'}
-        ${Object.keys(byTo).length > 1 ? `<h4 class="pc-h">סך הכל לכל מקבל</h4><table class="grp-table"><tbody>${Object.entries(byTo).sort((a, b) => b[1] - a[1]).map(([n, v]) => `<tr><td>${h.esc(n)}</td><td class="n">${fmt(v)}</td></tr>`).join('')}</tbody></table>` : ''}
       </section>
+      ${(() => {
+        // השנה לפי מקבל: הפרשה במעשר/חומש לפי "למי נתתי", וערבים/חברים לפי הקטגוריה
+        const yr = String(new Date().getFullYear());
+        const g = {};
+        for (const r of h.rows.tx || []) {
+          if (r.kind === 'הכנסה' || !c.give.includes(r.category) || !LazyApp.counted(r) || !String(r.date || '').startsWith(yr)) continue;
+          const n = c.always.includes(r.category) ? toOf(r) : catName(r.category) || 'אחר';
+          const x = g[n] || (g[n] = { n, sum: 0, cnt: 0 }); x.sum += num(r.amount); x.cnt++;
+        }
+        const list = Object.values(g).sort((a, b) => b.sum - a.sum);
+        if (!list.length) return '';
+        const tot = list.reduce((a, x) => a + x.sum, 0), top = list[0].sum || 1;
+        return `<section class="card fin-card mz-year"><h3>למי הפרשתי ב-${yr}</h3><p class="muted">סך הכל: <b class="ltr">${fmt(tot)}</b></p>
+          <ul class="mz-year__list">${list.map(x => `<li><div class="mz-year__row"><span><b>${h.esc(x.n)}</b><small>${x.cnt === 1 ? 'פעם אחת' : x.cnt + ' פעמים'}</small></span><b class="ltr">${fmt(x.sum)}</b></div><div class="mz-year__bar"><i style="width:${Math.max(3, x.sum / top * 100).toFixed(1)}%"></i></div></li>`).join('')}</ul></section>`;
+      })()}
       <section class="card fin-card"><h3>ההכנסות שנספרו (${m.incTx.length})</h3>${m.incTx.length ? m.incTx.map(row).join('') : '<div class="empty">אין הכנסות בחודש הזה</div>'}</section>
 
       <section class="card set"><h3>הגדרות המעשר</h3>

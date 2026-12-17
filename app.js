@@ -809,6 +809,11 @@
   // ---------- הפעלה ----------
   async function start() {
     if (Q.has('login-preview')) { applyTheme(); renderLogin(true); return; }
+    // באתר החי (או באפליקציה בטלפון) בלי קובץ החיבור: לא מראים נתוני דוגמה שנראים כמו אמיתיים, אלא הודעה ברורה
+    if (!LIVE && !PREVIEW && location.protocol === 'https:') {
+      document.body.innerHTML = '<main dir="rtl" lang="he" style="font-family:Rubik,Heebo,Arial,sans-serif;max-width:420px;margin:15vh auto;padding:24px;text-align:center;font-size:18px;line-height:1.6;color:#12303A"><h1 style="font-size:24px">האפליקציה לא מחוברת לנתונים</h1><p>חסר קובץ החיבור באתר. תגיד לקלוד: "האפליקציה לא מחוברת", והוא יתקן.</p><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border-radius:12px;border:0;background:#0E8C99;color:#fff">לנסות שוב</button></main>';
+      return;
+    }
     if (!LIVE || PREVIEW) {
       DB = Demo.load();
       applyTheme();
