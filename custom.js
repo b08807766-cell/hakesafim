@@ -332,6 +332,13 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
   // עוגה של החודש הנוכחי למסך הבית
   // יתרה בעו"ש כמו בבנק, וכמה עוד ירד מהאשראי
+  document.addEventListener('change', async e => {
+    const el = e.target.closest('[data-banklow]');
+    if (!el) return;
+    const v = Math.max(0, Math.round(+el.value || 0));
+    await LazyApp.saveSettings({ bank_low: v, alerted_low: false });
+    LazyApp.helpers.toast(v ? `נשמר: תקבל מייל כשהיתרה יורדת מתחת ל-${v.toLocaleString('en-US')} ₪` : 'ההתראה כובתה');
+  });
   LazyApp.homeBank = h => {
     const b = h.settings && h.settings.bank_balance;
     if (!b || typeof b.amount !== 'number') return '';
@@ -343,10 +350,43 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const after = b.amount - upSum;
     const d = iso => { const x = new Date(iso); return `${x.getDate()}/${x.getMonth() + 1}`; };
     const neg = v => v < 0 ? 'neg' : '';
+    // תרשים: היתרה בסוף כל יום מתחילת החודש (לפי יום ההתחלה שבהגדרות)
+    const S = Math.min(28, Math.max(1, +h.settings.month_start || 1));
+    const t0 = new Date(); const st = new Date(t0.getFullYear(), t0.getMonth() - (t0.getDate() < S ? 1 : 0), S);
+    const iso = x => x.toLocaleDateString('sv-SE');
+    const days = b.days || {};
+    const pts = [];
+    for (let x = new Date(st); iso(x) <= iso(t0); x.setDate(x.getDate() + 1)) { const k = iso(x); if (typeof days[k] === 'number') pts.push([k, days[k]]); }
+    if (pts.length && pts[pts.length - 1][0] === iso(t0)) pts[pts.length - 1][1] = b.amount; else pts.push([iso(t0), b.amount]);
+    const low = +h.settings.bank_low || 0;
+    let chart = '';
+    if (pts.length >= 3) {
+      const W = 320, Hh = 96, pad = 6;
+      const vals = pts.map(p => p[1]).concat(low ? [low] : [], [0]);
+      const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx - mn) || 1;
+      const X = i => W - pad - i * (W - 2 * pad) / (pts.length - 1); // מימין לשמאל: היום הראשון מימין
+      const Y = v => pad + (mx - v) * (Hh - 2 * pad) / rg;
+      const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+      const minP = pts.reduce((a, p) => p[1] < a[1] ? p : a, pts[0]);
+      const dd = k => `${+k.slice(8, 10)}/${+k.slice(5, 7)}`;
+      chart = `<figure class="home-bank__chart"><figcaption>היתרה מתחילת החודש</figcaption>
+        <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="תרשים היתרה בבנק מ-${dd(pts[0][0])} עד היום. הכי נמוך: ${Math.round(minP[1])} שקלים ב-${dd(minP[0])}">
+          ${mn < 0 ? `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="z"/>` : ''}
+          ${low ? `<line x1="0" x2="${W}" y1="${Y(low)}" y2="${Y(low)}" class="lo"/>` : ''}
+          <path d="${line} L${X(pts.length - 1).toFixed(1)},${Hh} L${X(0).toFixed(1)},${Hh} Z" class="ar"/>
+          <path d="${line}" class="ln"/>
+          <circle cx="${X(pts.length - 1)}" cy="${Y(b.amount)}" r="4" class="dot"/>
+        </svg>
+        <div class="home-bank__axis"><span>${dd(pts[0][0])}</span><span>הכי נמוך: <b class="ltr">${minP[1] < 0 ? '−' : ''}${fmtS(Math.abs(minP[1]))}</b> ב-${dd(minP[0])}</span><span>היום</span></div></figure>`;
+    }
+    const lowRow = `<label class="home-bank__low">${h.icon('bell')}<span>מייל כשהיתרה יורדת מתחת ל-</span><span class="home-bank__lowin"><input type="number" inputmode="numeric" min="0" step="100" dir="ltr" data-banklow value="${low || ''}" placeholder="למשל 1000" aria-label="סכום להתראה על יתרה נמוכה"><span>₪</span></span></label>`;
     return `<section class="card home-bank">
       <div class="home-bank__top"><span class="home-bank__ic">${h.icon('home')}</span><div><small>יתרה בבנק עכשיו</small><b class="ltr ${neg(b.amount)}">${b.amount < 0 ? '−' : ''}${fmtS(Math.abs(b.amount))}</b><span>כמו שהבנק מראה · עודכן ${when}</span></div></div>
+      ${after < 0 && up.length ? `<p class="home-bank__warn">${h.icon('alert')}<span>שים לב: אחרי החיוב ב-${d(up[0].date)} החשבון צפוי להיכנס למינוס של <b class="ltr">${fmtS(Math.abs(after))}</b></span></p>` : ''}
+      ${chart}
       ${up.length ? `<ul class="home-bank__up">${up.map(x => `<li><span>עוד ירד מ${h.esc(LazyApp.cardName(x.n, x.account))} ב-${d(x.date)}</span><b class="ltr">−${fmtS(x.sum)}</b></li>`).join('')}
         <li class="home-bank__after"><span>אחרי החיובים יישאר בערך</span><b class="ltr ${neg(after)}">${after < 0 ? '−' : ''}${fmtS(Math.abs(after))}</b></li></ul>` : ''}
+      ${lowRow}
     </section>`;
   };
 
@@ -1033,10 +1073,12 @@ document.addEventListener('click', async e => {
     const m = h.settings.maaser || {};
     const incCats = cats.filter(c => c.group === 'הכנסות');
     const giveDefault = cats.filter(c => c.group === 'מעשרות וצדקה' && /מעשר|צדק|חומש|תרומ/.test(c.name)).map(c => c.id);
+    const always = cats.filter(c => c.group === 'מעשרות וצדקה' && /מעשר|חומש/.test(c.name)).map(c => c.id);
     return {
       pct: [10, 20].includes(+m.pct) ? +m.pct : 10,
       inc: Array.isArray(m.inc) ? m.inc : incCats.map(c => c.id),
-      give: Array.isArray(m.give) ? m.give : giveDefault,
+      // קטגוריית "מעשר / חומש" (לשם נרשמת כל הפרשה) נספרת תמיד, גם אם לא סומנה
+      give: [...new Set([...(Array.isArray(m.give) ? m.give : giveDefault), ...always])], always,
       opening: num(m.opening),
       start: /^\d{4}-\d{2}$/.test(m.start || '') ? m.start : '',
       incCats, expCats: cats.filter(c => c.group !== 'הכנסות')
@@ -1089,7 +1131,7 @@ document.addEventListener('click', async e => {
     const m = months.find(x => x.k === key) || { k: key, income: 0, given: 0, due: 0, balance: 0, incTx: [], giveTx: [] };
     const catName = id => ((h.rows.categories || []).find(x => x.id === id) || {}).name || '';
     const row = r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(String(r.date || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/'))} · ${h.esc(catName(r.category))}</small></span><b class="ltr">${fmt(r.amount)}</b></a>`;
-    const chk = (list, sel, kind) => list.map(x => `<label class="mz-chk"><input type="checkbox" data-mz="${kind}" value="${h.esc(x.id)}"${sel.includes(x.id) ? ' checked' : ''}><span>${h.esc(x.name)}</span></label>`).join('');
+    const chk = (list, sel, kind) => list.map(x => { const lock = kind === 'give' && c.always.includes(x.id); return `<label class="mz-chk"><input type="checkbox" data-mz="${kind}" value="${h.esc(x.id)}"${sel.includes(x.id) ? ' checked' : ''}${lock ? ' disabled' : ''}><span>${h.esc(x.name)}${lock ? ' (תמיד)' : ''}</span></label>`; }).join('');
     const isNow = key === P.now();
     const allKeys = months.map(x => x.k);
     const toOf = r => String(r.recipient || '').trim() || String(r.desc || '').replace(/^הפרשת (מעשר|חומש)\s*[:–-]?\s*/, '').trim() || 'לא נרשם למי';
@@ -1142,7 +1184,7 @@ document.addEventListener('click', async e => {
           <button class="btn btn--primary" type="submit">${h.icon('check')}רישום</button>
         </div>
         ${toGive > 0.5 ? `<div class="mz-pay__quick"><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive)}">הכל (${fmt(toGive)})</button><button type="button" class="chip-btn" data-mz-amt="${Math.round(toGive / 2)}">חצי</button><button type="button" class="chip-btn" data-mz-amt="100">100 ₪</button></div>` : ''}
-        <input type="hidden" name="cat" value="${h.esc(c.give.find(id => /מעשר|חומש/.test(catName(id))) || c.give.find(id => !/ערב|חבר/.test(catName(id))) || c.give[0])}">
+        <input type="hidden" name="cat" value="${h.esc(c.always[0] || c.give.find(id => !/ערב|חבר/.test(catName(id))) || c.give[0])}">
       </form>` : ''}
       <div class="month-pick">
         <a class="btn btn--ghost btn--sm" href="#/x/maaser?m=${P.shift(key, -1)}">החודש הקודם</a>
