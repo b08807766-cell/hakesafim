@@ -164,6 +164,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       </section>
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
+      ${LazyApp.homeBank ? LazyApp.homeBank(h) : ''}
       ${LazyApp.homeCards ? LazyApp.homeCards(h) : ''}
       ${LazyApp.homePie ? LazyApp.homePie(h) : ''}
       ${LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''}
@@ -330,6 +331,25 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
   // לאן הלך הכסף: פס אחד מחולק לפי קטגוריות + מקרא עם סכומים
   // עוגה של החודש הנוכחי למסך הבית
+  // יתרה בעו"ש כמו בבנק, וכמה עוד ירד מהאשראי
+  LazyApp.homeBank = h => {
+    const b = h.settings && h.settings.bank_balance;
+    if (!b || typeof b.amount !== 'number') return '';
+    const at = new Date(b.at);
+    const mins = Math.round((Date.now() - at) / 6e4);
+    const when = mins < 2 ? 'עכשיו' : mins < 60 ? `לפני ${mins} דקות` : at.toDateString() === new Date().toDateString() ? `היום ב-${at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : `${at.getDate()}/${at.getMonth() + 1} ב-${at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`;
+    const up = Object.entries(h.settings.card_upcoming || {}).map(([n, v]) => ({ n, ...v })).filter(x => x.sum > 0.5 && new Date(x.date) > new Date()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const upSum = up.reduce((a, x) => a + x.sum, 0);
+    const after = b.amount - upSum;
+    const d = iso => { const x = new Date(iso); return `${x.getDate()}/${x.getMonth() + 1}`; };
+    const neg = v => v < 0 ? 'neg' : '';
+    return `<section class="card home-bank">
+      <div class="home-bank__top"><span class="home-bank__ic">${h.icon('home')}</span><div><small>יתרה בבנק עכשיו</small><b class="ltr ${neg(b.amount)}">${b.amount < 0 ? '−' : ''}${fmtS(Math.abs(b.amount))}</b><span>כמו שהבנק מראה · עודכן ${when}</span></div></div>
+      ${up.length ? `<ul class="home-bank__up">${up.map(x => `<li><span>עוד ירד מ${h.esc(LazyApp.cardName(x.n, x.account))} ב-${d(x.date)}</span><b class="ltr">−${fmtS(x.sum)}</b></li>`).join('')}
+        <li class="home-bank__after"><span>אחרי החיובים יישאר בערך</span><b class="ltr ${neg(after)}">${after < 0 ? '−' : ''}${fmtS(Math.abs(after))}</b></li></ul>` : ''}
+    </section>`;
+  };
+
   LazyApp.homeCards = h => {
     const list = LazyApp.cardTotals(h, P.now()).filter(c => c.sum > 0 || c.budget);
     if (!list.length) return '';
