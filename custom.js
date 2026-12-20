@@ -2240,8 +2240,8 @@ document.addEventListener('submit', async e => {
       if (!c || r.kind === 'הכנסה' || !['הוצאות קבועות', 'הוצאות משתנות', 'מעשרות וצדקה'].includes(c.group) || !LazyApp.counted(r) || !keys.includes(k)) continue;
       const name = String(r.desc || '').replace(/\(?תאריך ערך[\s\S]*$/, '').replace(/[\d\/.,\-]+/g, ' ').replace(/\s+/g, ' ').trim();
       if (!name) continue;
-      const x = g[name + '|' + c.id] || (g[name + '|' + c.id] = { key: name + '|' + c.id, name, c, by: {}, n: 0, last: r });
-      x.by[k] = (x.by[k] || 0) + num(r.amount); x.n++;
+      const x = g[name + '|' + c.id] || (g[name + '|' + c.id] = { key: name + '|' + c.id, name, c, by: {}, cnt: {}, n: 0, last: r });
+      x.by[k] = (x.by[k] || 0) + num(r.amount); x.cnt[k] = (x.cnt[k] || 0) + 1; x.n++;
       if (String(r.date) > String(x.last.date)) x.last = r;
     }
     return Object.values(g).map(x => {
@@ -2250,8 +2250,8 @@ document.addEventListener('submit', async e => {
       const recent = past.slice(0, 3), month = recent.reduce((a, k) => a + x.by[k], 0) / recent.length;
       if (month < 5) return null;
       const pay = /(\d+)\s*מתוך\s*(\d+)/.exec(String(x.last.notes || '')), left = pay ? Math.max(0, pay[2] - pay[1]) : null;
-      const now = x.by[cur] || x.by[keys[1]], before = act.filter(k => k !== act[0]).map(k => x.by[k]).sort((a, b) => a - b), was = before[Math.floor(before.length / 2)];
-      return { ...x, month, year: left === null ? month * 12 : num(x.last.amount) * Math.min(12, left), left, up: now > was * 1.1 && now - was >= 10 ? { was, now } : null };
+      const now = x.by[cur] || x.by[keys[1]], before = act.slice(1, 4), was = x.by[before[0]], top = Math.max(...before.map(k => x.by[k])); // אותו כלל כמו במייל: priceRises ב-summary.ts
+      return { ...x, month, year: left === null ? month * 12 : num(x.last.amount) * Math.min(12, left), left, up: left === null && now >= top * 1.05 && now - top >= 3 && x.cnt[act[0]] <= Math.max(...before.map(k => x.cnt[k])) ? { was, now } : null };
     }).filter(Boolean).sort((a, b) => b.year - a.year);
   };
   LazyApp.view('subs', (params, h) => {
