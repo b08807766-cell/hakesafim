@@ -166,6 +166,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
       ${LazyApp.forecastBox ? LazyApp.forecastBox(h) : ''}
+      ${LazyApp.adviceBox ? LazyApp.adviceBox(h) : ''}
       ${LazyApp.homeBank ? LazyApp.homeBank(h) : ''}
       ${LazyApp.homeCards ? LazyApp.homeCards(h) : ''}
       ${LazyApp.homePie ? LazyApp.homePie(h) : ''}
@@ -2016,7 +2017,7 @@ document.addEventListener('submit', async e => {
   // סכומים לפי חודש ולפי קטגוריה
   function sums(h, keys) {
     const out = {};
-    for (const k of keys) out[k] = { inc: {}, exp: {}, I: 0, E: 0, V: 0 };
+    for (const k of keys) out[k] = { inc: {}, exp: {}, I: 0, E: 0, V: 0, big: 0 };
     const grp = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c.group]));
     for (const r of h.rows.tx || []) {
       if (!LazyApp.counted(r)) continue;
@@ -2024,7 +2025,7 @@ document.addEventListener('submit', async e => {
       if (!p) continue;
       const a = num(r.amount), c = r.category || '';
       if (r.kind === 'הכנסה') { p.I += a; if (c) p.inc[c] = (p.inc[c] || 0) + a; }
-      else { p.E += a; if (c) p.exp[c] = (p.exp[c] || 0) + a; if (!c || !FIX.includes(grp[c])) p.V += a; }
+      else { p.E += a; if (c) p.exp[c] = (p.exp[c] || 0) + a; if (!c || !FIX.includes(grp[c])) { p.V += a; if (a >= 800) p.big += a; } }
     }
     return { out, grp };
   }
@@ -2049,10 +2050,70 @@ document.addEventListener('submit', async e => {
     };
     const incMiss = missing('inc', () => true), fixMiss = missing('exp', c => FIX.includes(grp[c]));
     const prevRate = prev.reduce((a, k) => a + out[k].V, 0) / prev.length / dT;
-    const rate = dE < 7 ? prevRate : (now.V / dE + prevRate) / 2;
+    const rate = dE < 7 ? prevRate : ((now.V - now.big) / dE + prevRate) / 2; // קנייה גדולה חד-פעמית (800 ומעלה) לא נחשבת בקצב
     const remVar = rate * Math.max(0, dT - dE);
     const sum = l => l.reduce((a, x) => a + x.amount, 0);
     return { end: now.I + sum(incMiss) - now.E - sum(fixMiss) - remVar, income: now.I, spent: now.E, incMiss, fixMiss, remVar, dE, dT, hasHistory: prev.some(k => out[k].E > 0) };
+  };
+
+  // עצות לפי הנתונים. אותו חישוב נמצא גם בשרת (summary.ts, adviceTips): משנים בשני המקומות
+  const FIXED = FIX;
+  function adviceTips(d, fmt) {
+  const left = Math.max(1, d.dT - d.dE), f = d.f, sumA = (l) => l.reduce((a, x) => a + x.amount, 0);
+  const tips = [];
+  // 1. כמה מותר ביום כדי לא להיכנס למינוס
+  const room = f.income + sumA(f.incMiss) - f.spent - sumA(f.fixMiss), pace = f.remVar / left;
+  if (f.end < 0) tips.push(room > 0
+    ? { k: 'day', title: `עד ${fmt(Math.floor(room / left / 5) * 5)} ליום`, text: `זה מה שאפשר להוציא על קניות ושוטף עד סוף החודש, בלי להיכנס למינוס. לפי הקצב עכשיו זה ${fmt(pace)} ליום.` }
+    : { k: 'day', title: 'רק מה שהכרחי עד סוף החודש', text: `כבר עכשיו חסרים ${fmt(room)} לחודש הזה. כדאי לדחות לחודש הבא כל קנייה שיכולה לחכות.` });
+  // 2. קטגוריות שיצא בהן יותר מהתקציב, או מהרגיל אם אין תקציב
+  const over = [];
+  for (const c of d.cats) {
+    const used = d.now.exp[c.id] || 0;
+    if (!used || /מעשר|חומש/.test(c.name)) continue;
+    const vals = d.prev.map((p) => p.exp[c.id] || 0).filter((v) => v > 0);
+    const avg = vals.length >= 2 ? vals.reduce((a, v) => a + v, 0) / vals.length : 0;
+    const budget = +c.target || +c.now || 0, ref = budget || avg, gap = used - ref;
+    if (!ref || gap < 100 || gap < ref * 0.1) continue;
+    const list = d.tx.filter((r) => r.category === c.id), big = list.reduce((a, r) => (+r.amount > +(a ? a.amount : 0) ? r : a), null);
+    over.push({ c, used, ref, gap, budget, list, big });
+  }
+  over.sort((a, b) => b.gap - a.gap);
+  for (const o of over.slice(0, 2)) {
+    const than = o.budget ? `התקציב (${fmt(o.ref)})` : `הממוצע (${fmt(o.ref)})`;
+    const one = o.list.length > 0 && +o.big.amount >= o.used * 0.6;
+    const what = FIXED.includes(o.c.group) ? 'זו הוצאה קבועה. כדאי לבדוק למה היא גדלה, ואם צריך לעדכן את התקציב.'
+      : one ? `רוב הסכום הוא קנייה אחת: ${String(o.big.desc || 'בלי שם').slice(0, 30)}, ${fmt(+o.big.amount)}. אם היא חד-פעמית, מספיק לא להוסיף עוד החודש.`
+      : `היו ${o.list.length} קניות. כדאי לעצור כאן עד סוף החודש.`;
+    tips.push({ k: 'over', id: o.c.id, title: `${o.c.name}: ${fmt(o.gap)} יותר`, text: `יצאו ${fmt(o.used)}, מעל ${than}. ${what}` });
+  }
+  // 3. איפה הכי קל לחסוך: דברים שיכולים לחכות, ושבדרך כלל יוצא עליהם הרבה
+  if (f.end < 0) {
+    const soft = d.cats.filter((c) => /אוכל בחוץ|פנאי|רכישות קטנות|ביגוד|מאפי|בילוי|מסעד|מתנות/.test(c.name) && !over.slice(0, 2).some((o) => o.c.id === c.id))
+      .map((c) => ({ c, more: d.prev.reduce((a, p) => a + (p.exp[c.id] || 0), 0) / d.prev.length - (d.now.exp[c.id] || 0) }))
+      .filter((x) => x.more >= 100).sort((a, b) => b.more - a.more).slice(0, 3);
+    if (soft.length) tips.push({ k: 'save', title: `אפשר לחסוך עד ${fmt(soft.reduce((a, x) => a + x.more, 0))}`, text: `אם דוחים לחודש הבא: ${soft.map((x) => `${x.c.name} (${fmt(x.more)})`).join(', ')}. זה מה שבדרך כלל עוד יוצא עליהם.` });
+  }
+  // 4. כסף שלא ידוע לאן הלך
+  const un = d.tx.filter((r) => !r.category), unSum = un.reduce((a, r) => a + (+r.amount || 0), 0);
+  if (un.length && unSum >= 200) tips.push({ k: 'sort', title: un.length === 1 ? 'תנועה אחת בלי קטגוריה' : `${un.length} תנועות בלי קטגוריה`, text: `יצאו בהן ${fmt(unSum)}. כשממיינים אותן רואים לאן הכסף הולך, והעצות כאן מדויקות יותר.` });
+  return tips;
+  }
+  LazyApp.advice = h => {
+    const f = LazyApp.forecast(h), cur = P.now(), prev = [1, 2, 3].map(n => P.shift(cur, -n));
+    const { out } = sums(h, [cur, ...prev]);
+    const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && r.kind !== 'הכנסה' && P.txKey(r) === cur);
+    return adviceTips({ f, dE: f.dE, dT: f.dT, now: out[cur], prev: prev.map(k => out[k]), tx, cats: (h.rows.categories || []).filter(c => EXP.includes(c.group)) }, fmt);
+  };
+  LazyApp.adviceBox = h => {
+    const f = LazyApp.forecast(h);
+    if (!f.hasHistory || f.dE < 3 || f.dT - f.dE < 2) return '';
+    const tips = LazyApp.advice(h);
+    if (!tips.length) return '';
+    const ic = { day: 'calendar', over: 'alert', save: 'coins', sort: 'list' };
+    const href = t => t.k === 'over' ? `#/t/categories/${h.esc(t.id)}` : t.k === 'sort' ? '#/x/sort' : t.k === 'save' ? '#/x/budget' : '';
+    return `<section class="card adv"><h3>מה כדאי לעשות עכשיו</h3><ul>${tips.map(t => { const u = href(t), tag = u ? 'a' : 'div'; return `<li><${tag}${u ? ` href="${u}"` : ''} class="adv__t adv__t--${t.k}"><i>${h.icon(ic[t.k])}</i><span><b>${h.esc(t.title)}</b><small>${h.esc(t.text)}</small></span></${tag}></li>`; }).join('')}</ul>
+      <a class="adv__all" href="#/x/budget-plan">לעדכן את התקציב לפי מה שיוצא באמת</a></section>`;
   };
 
   LazyApp.forecastBox = h => {
@@ -2070,7 +2131,7 @@ document.addEventListener('submit', async e => {
         ${f.fixMiss.map(x => li(`עוד צפוי לרדת: ${h.esc(x.name)}`, x.amount, '−')).join('')}
         ${li(`קניות ושוטף עד סוף החודש (${f.dT - f.dE} ימים)`, f.remVar, '−')}
       </ul>
-      <p class="muted">הקצב מחושב חצי מהחודש הזה וחצי מ-3 החודשים הקודמים. זה צפי, לא מספר מדויק.</p></details>`;
+      <p class="muted">הקצב מחושב חצי מהחודש הזה וחצי מ-3 החודשים הקודמים, בלי קניות גדולות חד-פעמיות מהחודש. זה צפי, לא מספר מדויק.</p></details>`;
   };
 
   // מסך "תקציב בלחיצה אחת": ממוצע של 3 החודשים הקודמים לכל קטגוריה, מעוגל למעלה ל-50
