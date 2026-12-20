@@ -176,6 +176,28 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     }).join('');
     const goal = num(h.settings.save_goal);
 
+    // כל חלק בבית, לפי המזהה שלו. הסדר ומה מוצג: LazyApp.homeLayout
+    const PART = {
+      quick: () => `<div class="qk">
+        <a href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}" class="qk__main"><i>${h.icon('plus')}</i>הוצאה</a>
+        <a href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}"><i>${h.icon('plus')}</i>הכנסה</a>
+        <label><i>${h.icon('camera')}</i>צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
+        <a href="#/x/maaser"><i>${h.icon('coins')}</i>מעשר</a>
+      </div>`,
+      todo: () => `${todo.length ? `<section class="card todo"><h3>דורש טיפול</h3><ul>${todo.join('')}</ul></section>` : `<p class="todo-ok">${h.icon('check')}אין שום דבר שדורש טיפול</p>`}
+      ${LazyApp.passCard ? LazyApp.passCard(h) : ''}`,
+      advice: () => LazyApp.adviceBox ? LazyApp.adviceBox(h) : '',
+      pie: () => LazyApp.homePie ? box('pie', 'chart', 'לאן הלך הכסף', m0(d.spent), LazyApp.homePie(h)) : '',
+      forecast: () => hasF ? box('forecast', 'calendar', 'צפי לסוף החודש', m0(f.end), LazyApp.forecastBox(h), f.end < 0) : '',
+      bank: () => bank ? box('bank', 'card', 'היתרה בבנק', m0(bank.amount), LazyApp.homeBank(h), bank.amount < 0) : '',
+      goal: () => LazyApp.goalBox ? box('goal', 'star', 'יעד חיסכון', goal ? m0(goal) : 'להגדיר', LazyApp.goalBox(h)) : '',
+      yearly: () => box('yearly', 'candle', 'חגים והוצאות שנתיות', '', upc.length ? yearlyHtml + '<a class="box__all" href="#/t/yearly">לכל השנה</a>' : '<p class="muted">עוד לא הוספתם הוצאות שנתיות.</p><a class="box__all" href="#/t/yearly/new">להוספה</a>'),
+      hcards: () => LazyApp.homeCards ? LazyApp.homeCards(h) : '',
+      half: () => LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''
+    };
+    const partsHtml = LazyApp.homeLayout.list().filter(x => x.on).map(x => `<div class="hp hp--${x.kind}">${PART[x.id]()}</div>`).join('');
+    LazyApp.homeLayout.pull();
+
     return `${h.top(h.settings.name || BLUEPRINT.name)}
       <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))} · יום ${day} מתוך ${total} בחודש</p></div>
 
@@ -191,25 +213,83 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         </div>
       </section>
 
-      <div class="qk">
-        <a href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}" class="qk__main"><i>${h.icon('plus')}</i>הוצאה</a>
-        <a href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}"><i>${h.icon('plus')}</i>הכנסה</a>
-        <label><i>${h.icon('camera')}</i>צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
-        <a href="#/x/maaser"><i>${h.icon('coins')}</i>מעשר</a>
-      </div>
+      ${partsHtml}
+      <a class="home-edit" href="#/x/home-edit">${h.icon('edit')}לסדר את מסך הבית</a>`;
+  });
 
-      ${todo.length ? `<section class="card todo"><h3>דורש טיפול</h3><ul>${todo.join('')}</ul></section>` : `<p class="todo-ok">${h.icon('check')}אין שום דבר שדורש טיפול</p>`}
-      ${LazyApp.passCard ? LazyApp.passCard(h) : ''}
-      ${LazyApp.adviceBox ? LazyApp.adviceBox(h) : ''}
+  // ---------- סידור הבית: כל אחד בוחר מה מוצג ובאיזה סדר ----------
+  // נשמר במכשיר וגם בחשבון האישי (user_metadata), ולכן לא משפיע על שאר בני המשפחה
+  LazyApp.homeLayout = (() => {
+    const ALL = [
+      ['quick', 'plus', 'כפתורים מהירים', 'הוצאה, הכנסה, צילום קבלה, מעשר'],
+      ['todo', 'alert', 'דורש טיפול', 'חריגות, מיון, מעשר, חייבים לנו'],
+      ['advice', 'bell', 'מה כדאי לעשות עכשיו', 'עצות לפי הנתונים'],
+      ['pie', 'chart', 'לאן הלך הכסף', 'העוגה של החודש', 'box'],
+      ['forecast', 'calendar', 'צפי לסוף החודש', 'לפי הקצב עד עכשיו', 'box'],
+      ['bank', 'card', 'היתרה בבנק', 'תרשים וחיובים קרובים', 'box'],
+      ['goal', 'star', 'יעד חיסכון', 'כמה צפוי להישאר', 'box'],
+      ['yearly', 'candle', 'חגים והוצאות שנתיות', 'מה מגיע בקרוב', 'box'],
+      ['hcards', 'card', 'כרטיסי אשראי', 'כמה יצא בכל כרטיס החודש', 'wide', 1],
+      ['half', 'rows', 'נכנס מול יצא', 'גרף של חצי שנה', 'wide', 1]
+    ].map(([id, icon, name, sub, kind, off]) => ({ id, icon, name, sub, kind: kind || 'card', off: !!off }));
+    const read = () => { try { const v = JSON.parse(localStorage.homeLayout || 'null'); return v && Array.isArray(v.order) ? v : null; } catch (_) { return null; } };
+    let cur = read(), pulled = false, timer = 0;
+    const local = () => { try { if (cur) localStorage.homeLayout = JSON.stringify(cur); } catch (_) { /* בלי זיכרון במכשיר */ } };
+    const list = () => {
+      const order = cur ? cur.order : [], hide = cur ? cur.hide || [] : [];
+      const known = order.map(id => ALL.find(x => x.id === id)).filter(Boolean);
+      return [...known, ...ALL.filter(x => !known.includes(x))].map(x => ({ ...x, on: order.includes(x.id) ? !hide.includes(x.id) : !x.off }));
+    };
+    const save = l => {
+      cur = { order: l.map(x => x.id), hide: l.filter(x => !x.on).map(x => x.id), at: Date.now() };
+      local();
+      const h = LazyApp.helpers;
+      if (!h.live || !h.cloud) return;
+      clearTimeout(timer); // כמה לחיצות ברצף נשמרות פעם אחת
+      timer = setTimeout(async () => {
+        const { error } = await h.cloud.auth.updateUser({ data: { home_layout: cur } }).catch(e => ({ error: e }));
+        if (error) h.toast('נשמר רק במכשיר הזה');
+      }, 900);
+    };
+    // פעם אחת בכל פתיחה: אם סידרת במכשיר אחר, מביאים את הסידור משם
+    const pull = async () => {
+      const h = LazyApp.helpers;
+      if (pulled || !h.live || !h.cloud) return;
+      pulled = true;
+      try {
+        const { data } = await h.cloud.auth.getUser();
+        const r = data && data.user && data.user.user_metadata && data.user.user_metadata.home_layout;
+        if (!r || !Array.isArray(r.order) || (cur && cur.at >= r.at)) return;
+        cur = r; local();
+        if (/^#?\/?$/.test(location.hash)) { const y = window.scrollY; h.render(); window.scrollTo(0, y); }
+      } catch (_) { /* אין רשת: נשאר הסידור שבמכשיר */ }
+    };
+    return { list, save, pull, reset: () => save(ALL.map(x => ({ ...x, on: !x.off }))) };
+  })();
 
-      <h2 class="home-h">פרטים נוספים</h2>
-      <div class="boxes">
-        ${LazyApp.homePie ? box('pie', 'chart', 'לאן הלך הכסף', m0(d.spent), LazyApp.homePie(h)) : ''}
-        ${hasF ? box('forecast', 'calendar', 'צפי לסוף החודש', m0(f.end), LazyApp.forecastBox(h), f.end < 0) : ''}
-        ${bank ? box('bank', 'card', 'היתרה בבנק', m0(bank.amount), LazyApp.homeBank(h), bank.amount < 0) : ''}
-        ${LazyApp.goalBox ? box('goal', 'star', 'יעד חיסכון', goal ? m0(goal) : 'להגדיר', LazyApp.goalBox(h)) : ''}
-        ${box('yearly', 'candle', 'חגים והוצאות שנתיות', '', upc.length ? yearlyHtml + '<a class="box__all" href="#/t/yearly">לכל השנה</a>' : '<p class="muted">עוד לא הוספתם הוצאות שנתיות.</p><a class="box__all" href="#/t/yearly/new">להוספה</a>')}
-      </div>`;
+  LazyApp.view('home-edit', (params, h) => {
+    const l = LazyApp.homeLayout.list();
+    return `${h.top('סידור מסך הבית', 'מה מוצג ובאיזה סדר', '#/')}
+      <p class="he-note">החצים מזיזים למעלה ולמטה. המתג מציג או מסתיר. הכול נשמר לבד, ורק אצלך.</p>
+      <section class="card he"><ul>${l.map((x, i) => `<li class="${x.on ? '' : 'off'}">
+        <span class="he__mv"><button type="button" data-he="up" data-id="${x.id}" aria-label="להעלות: ${x.name}"${i ? '' : ' disabled'}>${h.icon('back')}</button><button type="button" data-he="down" data-id="${x.id}" aria-label="להוריד: ${x.name}"${i < l.length - 1 ? '' : ' disabled'}>${h.icon('back')}</button></span>
+        <span class="he__t"><b>${x.name}</b><small>${x.sub}</small></span>
+        <button type="button" class="he__sw" role="switch" aria-checked="${x.on}" aria-label="להציג: ${x.name}" data-he="sw" data-id="${x.id}"><i></i></button></li>`).join('')}</ul></section>
+      <div class="btn-row"><a class="btn btn--primary" href="#/">לראות את הבית</a><button type="button" class="btn btn--ghost" data-he="reset">לחזור לסידור הרגיל</button></div>
+      <p class="sum-note">הכרטיס הראשי, עם הסכום שנשאר להוציא, תמיד נשאר למעלה.</p>`;
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-he]');
+    if (!b) return;
+    const h = LazyApp.helpers, L = LazyApp.homeLayout, act = b.dataset.he, id = b.dataset.id, l = L.list(), i = l.findIndex(x => x.id === id);
+    if (act === 'reset') { L.reset(); h.toast('חזר לסידור הרגיל'); }
+    else if (act === 'sw') { l[i].on = !l[i].on; L.save(l); }
+    else { const j = act === 'up' ? i - 1 : i + 1; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; L.save(l); }
+    const y = window.scrollY;
+    h.render();
+    window.scrollTo(0, y);
+    const again = id && document.querySelector(`[data-he="${act}"][data-id="${id}"]`);
+    if (again && !again.disabled) again.focus({ preventScroll: true });
   });
 
   // קופסה שנפתחת בלחיצה. האפליקציה זוכרת במכשיר מה פתוח
@@ -226,7 +306,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-openbox]');
     const el = b && document.querySelector(`[data-box="${b.dataset.openbox}"]`);
-    if (!el) return;
+    if (!b) return;
+    if (!el) { location.hash = b.dataset.openbox === 'bank' ? '#/t/tx' : '#/x/reports'; return; } // החלק הוסתר מהבית
     el.open = true;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
@@ -1825,6 +1906,7 @@ document.addEventListener('click', async e => {
       ])}
       ${sec('ניהול', [
         r('#/t/categories', 'list', 'קטגוריות', `${cats.length} קטגוריות, עריכה ויעדים`),
+        r('#/x/home-edit', 'home', 'סידור מסך הבית', 'מה מוצג ובאיזה סדר'),
         r('#/settings', 'settings', 'הגדרות', 'משפחה, בנק, קו טלפוני, סגנון וסיסמה')
       ])}`;
   });
