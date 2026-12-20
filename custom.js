@@ -167,6 +167,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       ${(() => { const r = P.range(key); const day = Math.round((new Date(now.toDateString()) - r.from) / 864e5); return day <= 7 ? `<a class="sum-ready" href="#/x/summary">${h.icon('chart')}<span><b>הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן</b><small>כמה נכנס, כמה יצא, ואיפה חרגתם</small></span></a>` : ''; })()}
       ${LazyApp.forecastBox ? LazyApp.forecastBox(h) : ''}
       ${LazyApp.adviceBox ? LazyApp.adviceBox(h) : ''}
+      ${LazyApp.goalBox ? LazyApp.goalBox(h) : ''}
       ${LazyApp.homeBank ? LazyApp.homeBank(h) : ''}
       ${LazyApp.homeCards ? LazyApp.homeCards(h) : ''}
       ${LazyApp.homePie ? LazyApp.homePie(h) : ''}
@@ -571,6 +572,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <p>נכנס ${m0(d.earned)} · יצא ${m0(d.spent)}</p>
       </section>
 
+      ${LazyApp.checkBox ? LazyApp.checkBox(h, key) : ''}
       <section class="card fin-card"><h3>מול התקציב</h3>
         <div class="io">
           <div class="in"><small>התקציב</small><b class="ltr">${m0(d.budget)}</b></div>
@@ -1821,6 +1823,7 @@ document.addEventListener('click', async e => {
           ${chart(six, { mini: true })}</a>
         ${tile('#/x/budget', 'list', 'התקציב החודשי', fmt(Math.max(0, budget - d.exp)), budget ? (d.exp > budget ? `<em class="neg">חרגתם ב-${fmt(d.exp - budget)}</em>` : `נשאר מתוך ${fmt(budget)}`) : 'עוד לא הוגדר תקציב')}
         ${tile('#/x/maaser', 'coins', 'מעשר', fmt(Math.abs(mz)), mz > 0.5 ? '<em class="neg">נשאר להפריש</em>' : mz < -0.5 ? 'יתרת זכות' : 'הכל מופרש')}
+        ${tile('#/x/subs', 'rows', 'תשלומים קבועים', fmt(LazyApp.subs(h).reduce((a, x) => a + x.month, 0)), 'מנויים, ביטוחים ועוד, לחודש')}
         ${tile('#/x/owed', 'users', 'חייבים לנו', fmt(owed), owed ? 'עוד לא חזר אלינו' : 'אין חובות פתוחים')}
         ${tile('#/t/yearly', 'calendar', 'מעגל השנה', yearly.length, yearly[0] ? `הבא: ${esc(yearly[0].name || '')}` : 'אין אירועים קרובים')}
         ${tile('#/t/debts', 'file', 'חובות והלוואות', debts.length, debts.length ? `החזר חודשי ${fmt(debts.reduce((a, x) => a + num(x.payment) * (x.currency === 'דולר' ? 3.6 : 1), 0))}` : 'אין חובות פתוחים')}
@@ -2063,8 +2066,9 @@ document.addEventListener('submit', async e => {
   const tips = [];
   // 1. כמה מותר ביום כדי לא להיכנס למינוס
   const room = f.income + sumA(f.incMiss) - f.spent - sumA(f.fixMiss), pace = f.remVar / left;
-  if (f.end < 0) tips.push(room > 0
-    ? { k: 'day', title: `עד ${fmt(Math.floor(room / left / 5) * 5)} ליום`, text: `זה מה שאפשר להוציא על קניות ושוטף עד סוף החודש, בלי להיכנס למינוס. לפי הקצב עכשיו זה ${fmt(pace)} ליום.` }
+  const goal = +d.goal || 0, aim = room > goal ? goal : 0; // אם היעד כבר לא אפשרי, לפחות לא להיכנס למינוס
+  if (f.end < goal) tips.push(room > 0
+    ? { k: 'day', title: `עד ${fmt(Math.floor((room - aim) / left / 5) * 5)} ליום`, text: `זה מה שאפשר להוציא על קניות ושוטף עד סוף החודש, ${aim ? `כדי לחסוך ${fmt(aim)}` : 'בלי להיכנס למינוס'}. לפי הקצב עכשיו זה ${fmt(pace)} ליום.` }
     : { k: 'day', title: 'רק מה שהכרחי עד סוף החודש', text: `כבר עכשיו חסרים ${fmt(room)} לחודש הזה. כדאי לדחות לחודש הבא כל קנייה שיכולה לחכות.` });
   // 2. קטגוריות שיצא בהן יותר מהתקציב, או מהרגיל אם אין תקציב
   const over = [];
@@ -2085,14 +2089,15 @@ document.addEventListener('submit', async e => {
     const what = FIXED.includes(o.c.group) ? 'זו הוצאה קבועה. כדאי לבדוק למה היא גדלה, ואם צריך לעדכן את התקציב.'
       : one ? `רוב הסכום הוא קנייה אחת: ${String(o.big.desc || 'בלי שם').slice(0, 30)}, ${fmt(+o.big.amount)}. אם היא חד-פעמית, מספיק לא להוסיף עוד החודש.`
       : `היו ${o.list.length} קניות. כדאי לעצור כאן עד סוף החודש.`;
-    tips.push({ k: 'over', id: o.c.id, title: `${o.c.name}: ${fmt(o.gap)} יותר`, text: `יצאו ${fmt(o.used)}, מעל ${than}. ${what}` });
+    const usual = FIXED.includes(o.c.group) ? 0 : d.prev.reduce((a, p) => a + (p.exp[o.c.id] || 0), 0) / d.prev.length * left / d.dT;
+    tips.push({ k: 'over', items: usual >= 20 ? [{ id: o.c.id, name: o.c.name, used: o.used, usual }] : [], id: o.c.id, title: `${o.c.name}: ${fmt(o.gap)} יותר`, text: `יצאו ${fmt(o.used)}, מעל ${than}. ${what}` });
   }
   // 3. איפה הכי קל לחסוך: דברים שיכולים לחכות, ושבדרך כלל יוצא עליהם הרבה
-  if (f.end < 0) {
+  if (f.end < goal) {
     const soft = d.cats.filter((c) => /אוכל בחוץ|פנאי|רכישות קטנות|ביגוד|מאפי|בילוי|מסעד|מתנות/.test(c.name) && !over.slice(0, 2).some((o) => o.c.id === c.id))
       .map((c) => ({ c, more: d.prev.reduce((a, p) => a + (p.exp[c.id] || 0), 0) / d.prev.length - (d.now.exp[c.id] || 0) }))
       .filter((x) => x.more >= 100).sort((a, b) => b.more - a.more).slice(0, 3);
-    if (soft.length) tips.push({ k: 'save', title: `אפשר לחסוך עד ${fmt(soft.reduce((a, x) => a + x.more, 0))}`, text: `אם דוחים לחודש הבא: ${soft.map((x) => `${x.c.name} (${fmt(x.more)})`).join(', ')}. זה מה שבדרך כלל עוד יוצא עליהם.` });
+    if (soft.length) tips.push({ k: 'save', items: soft.map((x) => ({ id: x.c.id, name: x.c.name, used: d.now.exp[x.c.id] || 0, usual: x.more })), title: `אפשר לחסוך עד ${fmt(soft.reduce((a, x) => a + x.more, 0))}`, text: `אם דוחים לחודש הבא: ${soft.map((x) => `${x.c.name} (${fmt(x.more)})`).join(', ')}. זה מה שבדרך כלל עוד יוצא עליהם.` });
   }
   // 4. כסף שלא ידוע לאן הלך
   const un = d.tx.filter((r) => !r.category), unSum = un.reduce((a, r) => a + (+r.amount || 0), 0);
@@ -2103,7 +2108,7 @@ document.addEventListener('submit', async e => {
     const f = LazyApp.forecast(h), cur = P.now(), prev = [1, 2, 3].map(n => P.shift(cur, -n));
     const { out } = sums(h, [cur, ...prev]);
     const tx = (h.rows.tx || []).filter(r => LazyApp.counted(r) && r.kind !== 'הכנסה' && P.txKey(r) === cur);
-    return adviceTips({ f, dE: f.dE, dT: f.dT, now: out[cur], prev: prev.map(k => out[k]), tx, cats: (h.rows.categories || []).filter(c => EXP.includes(c.group)) }, fmt);
+    return adviceTips({ f, goal: num(h.settings.save_goal), dE: f.dE, dT: f.dT, now: out[cur], prev: prev.map(k => out[k]), tx, cats: (h.rows.categories || []).filter(c => EXP.includes(c.group)) }, fmt);
   };
   LazyApp.adviceBox = h => {
     const f = LazyApp.forecast(h);
@@ -2113,7 +2118,8 @@ document.addEventListener('submit', async e => {
     const ic = { day: 'calendar', over: 'alert', save: 'coins', sort: 'list' };
     const href = t => t.k === 'over' ? `#/t/categories/${h.esc(t.id)}` : t.k === 'sort' ? '#/x/sort' : t.k === 'save' ? '#/x/budget' : '';
     return `<section class="card adv"><h3>מה כדאי לעשות עכשיו</h3><ul>${tips.map(t => { const u = href(t), tag = u ? 'a' : 'div'; return `<li><${tag}${u ? ` href="${u}"` : ''} class="adv__t adv__t--${t.k}"><i>${h.icon(ic[t.k])}</i><span><b>${h.esc(t.title)}</b><small>${h.esc(t.text)}</small></span></${tag}></li>`; }).join('')}</ul>
-      <a class="adv__all" href="#/x/budget-plan">לעדכן את התקציב לפי מה שיוצא באמת</a></section>`;
+      <a class="adv__all" href="#/x/budget-plan">לעדכן את התקציב לפי מה שיוצא באמת</a>
+      <a class="adv__all" href="#/x/subs">לראות את כל התשלומים הקבועים</a></section>`;
   };
 
   LazyApp.forecastBox = h => {
@@ -2177,5 +2183,107 @@ document.addEventListener('submit', async e => {
       h.toast(todo.length ? 'התקציב נשמר' : 'לא היה מה לשנות');
       location.hash = '#/';
     } catch (err) { btn.disabled = false; h.toast('השמירה נכשלה'); }
+  });
+})();
+
+// ---------- יעד חיסכון, בדיקת העצות, ותשלומים קבועים ----------
+(function () {
+  'use strict';
+  const P = LazyApp.period;
+  const num = v => +v || 0;
+  const fmt = n => '\u2066₪ ' + Math.round(Math.abs(n)).toLocaleString('en-US') + '\u2069';
+  const net = (h, k) => { let n = 0, any = false; for (const r of h.rows.tx || []) if (LazyApp.counted(r) && P.txKey(r) === k) { any = true; n += (r.kind === 'הכנסה' ? 1 : -1) * num(r.amount); } return any ? n : null; };
+
+  // ---- יעד חיסכון ----
+  LazyApp.goalBox = h => {
+    const goal = num(h.settings.save_goal), cur = P.now();
+    const input = `<label class="goal__in"><span>${goal ? 'היעד שלנו לחודש' : 'כמה תרצו שיישאר בסוף כל חודש?'}</span><span><input type="number" inputmode="numeric" min="0" step="50" dir="ltr" data-goal value="${goal || ''}" placeholder="500"><span>₪</span></span></label>`;
+    if (!goal) return `<section class="card goal"><h3>יעד חיסכון חודשי</h3>${input}</section>`;
+    const f = LazyApp.forecast(h), end = f.hasHistory ? f.end : f.income - f.spent;
+    const from = h.settings.save_goal_from || cur, done = [];
+    for (let k = from; k < cur; k = P.shift(k, 1)) { const n = net(h, k); if (n !== null) done.push({ k, n }); }
+    const total = done.reduce((a, x) => a + x.n, 0), pc = Math.max(0, Math.min(100, Math.round(end / goal * 100)));
+    const msg = end >= goal ? 'בקצב הזה תגיעו ליעד' : end > 0 ? `בקצב הזה יחסרו ${fmt(goal - end)} ליעד` : `בקצב הזה החודש ייגמר במינוס של ${fmt(end)}`;
+    return `<section class="card goal"><h3>יעד חיסכון חודשי</h3>
+      <div class="goal__row"><span>צפוי להישאר החודש</span><b class="ltr">${end < 0 ? '−' : ''}${fmt(end)}</b></div>
+      <div class="goal__bar" role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" aria-label="התקדמות ליעד"><i class="${end >= goal ? 'ok' : ''}" style="width:${pc}%"></i></div>
+      <p>${msg}</p>
+      ${done.length ? `<div class="goal__row"><span>${total >= 0 ? 'חסכתם' : 'חסרו'} מאז שהגדרתם יעד</span><b class="ltr">${total < 0 ? '−' : ''}${fmt(total)}</b></div><ul>${done.slice(-6).reverse().map(x => `<li><span>${h.esc(P.label(x.k))}${x.n >= goal ? ' · הגעתם ליעד' : ''}</span><b class="ltr">${x.n < 0 ? '−' : ''}${fmt(x.n)}</b></li>`).join('')}</ul>` : '<p class="muted">כשהחודש ייגמר, נתחיל לספור כאן כמה חסכתם.</p>'}
+      ${input}</section>`;
+  };
+
+  // ---- האם העצות עזרו ---- (אותו חישוב בשרת: summary.ts, adviceCheck)
+  LazyApp.checkBox = (h, key) => {
+    const log = (h.settings.advice_log || {})[key];
+    if (!log || !(log.items || []).length) return '';
+    const exp = {};
+    for (const r of h.rows.tx || []) if (r.kind !== 'הכנסה' && r.category && LazyApp.counted(r) && P.txKey(r) === key) exp[r.category] = (exp[r.category] || 0) + num(r.amount);
+    const live = key === P.now();
+    const days = Math.round((new Date(new Date().toDateString()) - new Date(log.date + 'T00:00:00')) / 864e5);
+    const when = log.date.slice(5).split('-').reverse().map(Number).join('/');
+    if (live && days < 3) return `<section class="card fin-card chk"><h3>האם העצות עוזרות?</h3><p>העצות נשמרו ב-${when}. בעוד כמה ימים יופיע כאן כמה הן חסכו.</p></section>`;
+    const part = live ? Math.min(1, days / Math.max(1, log.dT - log.dE)) : 1;
+    const rows = log.items.map(x => { const after = Math.max(0, (exp[x.id] || 0) - x.used); return { name: x.name, after, usual: x.usual * part, saved: x.usual * part - after }; });
+    const total = rows.reduce((a, x) => a + x.saved, 0);
+    return `<section class="card fin-card chk"><h3>${live ? 'האם העצות עוזרות?' : 'האם העצות עזרו?'}</h3>
+      <p class="chk__sum ${total >= 0 ? 'plus' : 'over'}">${live ? 'עד עכשיו ' : ''}יצאו ${fmt(total)} ${total >= 0 ? 'פחות' : 'יותר'} מהרגיל</p>
+      <ul>${rows.map(x => `<li><span><b>${h.esc(x.name)}</b><small>יצאו עוד ${fmt(x.after)}, במקום ${fmt(x.usual)} בדרך כלל</small></span><b class="ltr ${x.saved >= 0 ? 'plus' : 'over'}">${x.saved >= 0 ? '+' : '−'}${fmt(x.saved)}</b></li>`).join('')}</ul>
+      <p class="muted">נספר מה-${when}, היום שבו ניתנו העצות, לעומת 3 החודשים שלפני.</p></section>`;
+  };
+
+  // ---- תשלומים קבועים ---- אותו בית עסק באותה קטגוריה, לפחות 3 מ-6 החודשים האחרונים, עד פעמיים בחודש, ושעדיין פעיל
+  LazyApp.subs = h => {
+    const cur = P.now(), keys = [0, 1, 2, 3, 4, 5].map(n => P.shift(cur, -n));
+    const cats = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c])), g = {};
+    for (const r of h.rows.tx || []) {
+      const c = cats[r.category], k = P.txKey(r);
+      if (!c || r.kind === 'הכנסה' || !['הוצאות קבועות', 'הוצאות משתנות', 'מעשרות וצדקה'].includes(c.group) || !LazyApp.counted(r) || !keys.includes(k)) continue;
+      const name = String(r.desc || '').replace(/\(?תאריך ערך[\s\S]*$/, '').replace(/[\d\/.,\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!name) continue;
+      const x = g[name + '|' + c.id] || (g[name + '|' + c.id] = { key: name + '|' + c.id, name, c, by: {}, n: 0, last: r });
+      x.by[k] = (x.by[k] || 0) + num(r.amount); x.n++;
+      if (String(r.date) > String(x.last.date)) x.last = r;
+    }
+    return Object.values(g).map(x => {
+      const act = keys.filter(k => x.by[k]), past = act.filter(k => k !== cur);
+      if (act.length < 3 || x.n / act.length > 2.2 || !(x.by[cur] || x.by[keys[1]])) return null;
+      const recent = past.slice(0, 3), month = recent.reduce((a, k) => a + x.by[k], 0) / recent.length;
+      if (month < 5) return null;
+      const pay = /(\d+)\s*מתוך\s*(\d+)/.exec(String(x.last.notes || '')), left = pay ? Math.max(0, pay[2] - pay[1]) : null;
+      const now = x.by[cur] || x.by[keys[1]], before = act.filter(k => k !== act[0]).map(k => x.by[k]).sort((a, b) => a - b), was = before[Math.floor(before.length / 2)];
+      return { ...x, month, year: left === null ? month * 12 : num(x.last.amount) * Math.min(12, left), left, up: now > was * 1.1 && now - was >= 10 ? { was, now } : null };
+    }).filter(Boolean).sort((a, b) => b.year - a.year);
+  };
+  LazyApp.view('subs', (params, h) => {
+    const marks = h.settings.sub_marks || {}, all = LazyApp.subs(h), list = all.filter(x => marks[x.key] !== 'hide'), hidden = all.length - list.length;
+    const sum = (l, f) => l.reduce((a, x) => a + x[f], 0), cut = list.filter(x => marks[x.key] === 'cancel');
+    const GR = [['הוצאות קבועות', 'קבועות'], ['הוצאות משתנות', 'חשבונות ותקשורת'], ['מעשרות וצדקה', 'צדקה ותרומות']];
+    const MUST = /שכר דירה|משכנתא|מעונות|מטפלת|קופת חולים|חשמל|מים|ארנונה|גז/; // לא מציעים לבטל
+    const row = x => `<li class="sub ${marks[x.key] === 'cancel' ? 'on' : ''}"><div class="sub__top"><span><b>${h.esc(/^העברה/.test(x.name) ? x.c.name : x.name)}</b><small>${h.esc(/^העברה/.test(x.name) ? x.name : x.c.name)} · ${fmt(x.month)} לחודש${x.left !== null ? (x.left === 1 ? ' · נשאר תשלום אחד' : x.left === 0 ? ' · התשלומים הסתיימו' : ` · נשארו ${x.left} תשלומים`) : ''}</small></span><span class="sub__yr"><b class="ltr">${fmt(x.year)}</b><small>${x.left === null ? 'לשנה' : 'נשאר לשלם'}</small></span></div>
+      ${x.up ? `<p class="sub__up">${h.icon('alert')}<span>עלה לאחרונה מ-${fmt(x.up.was)} ל-${fmt(x.up.now)} לחודש. כדאי לבדוק למה.</span></p>` : ''}
+      <div class="sub__act">${MUST.test(x.c.name) ? '' : `<button type="button" class="chip-btn" aria-pressed="${marks[x.key] === 'cancel'}" data-sub="cancel" data-key="${h.esc(x.key)}">${marks[x.key] === 'cancel' ? 'מסומן לבדיקה' : 'לבדוק אם לבטל'}</button>`}<button type="button" class="chip-btn" data-sub="hide" data-key="${h.esc(x.key)}">זה לא קבוע</button></div></li>`;
+    return `${h.top('תשלומים קבועים', 'מה שיורד כמעט כל חודש', '#/')}
+      <section class="fin-hero"><small>התשלומים הקבועים לשנה</small><b><span class="ltr">${fmt(sum(list, 'year'))}</span></b><p>בערך ${fmt(sum(list, 'month'))} לחודש · ${list.length} תשלומים</p></section>
+      ${cut.length ? `<section class="card sub-cut"><b>אם תבטלו את מה שסימנתם, תחסכו ${fmt(sum(cut, 'year'))} בשנה</b><small>הסימון הוא רק תזכורת. את הביטול עושים מול החברה עצמה.</small></section>` : ''}
+      ${list.length ? GR.map(([g, t]) => { const l = list.filter(x => x.c.group === g); return l.length ? `<section class="card fin-card"><h3>${t}</h3><ul class="subs">${l.map(row).join('')}</ul></section>` : ''; }).join('') : '<section class="card fin-card"><p>עוד אין מספיק חודשים כדי לזהות תשלומים קבועים.</p></section>'}
+      ${hidden ? `<button type="button" class="btn btn--ghost" data-sub="show">להחזיר ${hidden === 1 ? 'תשלום אחד שהוסתר' : hidden + ' תשלומים שהוסתרו'}</button>` : ''}
+      <p class="sum-note">מופיע כאן מה שירד לפחות ב-3 מ-6 החודשים האחרונים. הסכום לשנה הוא הערכה, לפי החודשים האחרונים. תשלום בלי קטגוריה לא נכלל.</p>`;
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sub]');
+    if (!b) return;
+    const h = LazyApp.helpers, m = { ...(h.settings.sub_marks || {}) }, k = b.dataset.key, v = b.dataset.sub;
+    if (v === 'show') { for (const x of Object.keys(m)) if (m[x] === 'hide') delete m[x]; }
+    else if (m[k] === v) delete m[k]; else m[k] = v;
+    b.disabled = true;
+    try { await LazyApp.saveSettings({ sub_marks: m }); const y = window.scrollY; h.render(); requestAnimationFrame(() => window.scrollTo(0, y)); }
+    catch (err) { b.disabled = false; h.toast('השמירה נכשלה'); }
+  });
+  document.addEventListener('change', async e => {
+    const el = e.target.closest('[data-goal]');
+    if (!el) return;
+    const h = LazyApp.helpers, v = Math.max(0, Math.round(num(el.value)));
+    try { await LazyApp.saveSettings({ save_goal: v, save_goal_from: v ? (h.settings.save_goal_from || P.now()) : '' }); h.toast(v ? 'היעד נשמר' : 'היעד בוטל'); h.render(); }
+    catch (err) { h.toast('השמירה נכשלה'); }
   });
 })();

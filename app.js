@@ -176,6 +176,8 @@
       if (!LIVE) Demo.persist();
     },
     async saveSettings(patch) {
+      // קוראים את ההגדרות העדכניות לפני השמירה, כדי לא לדרוס מה שהשרת עדכן בינתיים
+      if (CLOUD) { const { data, error: e0 } = await sb.from('workspaces').select('settings').eq('id', ws.id).single(); if (e0) throw e0; Object.assign(DB.settings, data.settings || {}); }
       Object.assign(DB.settings, patch);
       if (CLOUD) { const { error } = await sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id); if (error) throw error; }
       else Demo.persist();
