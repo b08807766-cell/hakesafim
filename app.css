@@ -1145,3 +1145,4 @@ textarea.nx-in { height: auto; padding: 12px 16px; border-radius: 18px; resize: 
 .he__sw i { position: absolute; top: 10px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: right .15s; }
 .he__sw[aria-checked=true]::before { background: var(--accent); }
 .he__sw[aria-checked=true] i { right: 25px; }
+.greet + .day-of { margin-top: 12px; }

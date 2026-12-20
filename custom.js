@@ -199,7 +199,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     LazyApp.homeLayout.pull();
 
     return `${h.top(h.settings.name || BLUEPRINT.name)}
-      <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))} · יום ${day} מתוך ${total} בחודש</p></div>
+      <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
+      <div class="day-of" aria-label="איפה אנחנו בחודש"><div><b>היום יום ${day} מתוך ${total} בחודש</b><small>החודש: ${h.esc(P.label(key))}</small></div><div class="day-of__bar"><i style="width:${Math.round(day / total * 100)}%"></i></div></div>
 
       <section class="fin-hero" aria-label="מצב החודש">
         <small>${!d.budget ? 'הוצאתם החודש' : left >= 0 ? 'נשאר להוציא מהתקציב' : 'חרגתם מהתקציב ב-'}</small>
