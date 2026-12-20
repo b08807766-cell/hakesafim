@@ -283,8 +283,7 @@
     const items = [{ href: '#/', icon: 'home', label: 'בית', key: 'home' }]
       .concat(navTables().map(t => ({ href: `#/t/${t.id}`, icon: t.icon || 'list', label: t.label, key: t.id })))
       .concat(extraNav().map(n => ({ href: `#/x/${n.view}`, icon: n.icon || 'chart', label: n.label, key: 'x-' + n.view })))
-      .concat(BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'dots', label: 'עוד', key: 'more' }] : [])
-      .concat([{ href: '#/settings', icon: 'settings', label: 'הגדרות', key: 'settings' }]);
+      .concat(BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'dots', label: 'עוד', key: 'more' }] : [{ href: '#/settings', icon: 'settings', label: 'הגדרות', key: 'settings' }]);
     return `<nav class="nav" aria-label="ניווט">${items.map(i => `<a href="${i.href}" class="${i.key === active ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`).join('')}</nav>`;
   }
   const topHtml = (title, sub, back) => `<header class="top">
@@ -456,6 +455,12 @@
     }
   }
 
+  // בהגדרות כל נושא הוא קופסה שנפתחת בלחיצה, כדי שלא תהיה רשימה ארוכה
+  const foldSettings = html => html.replace(/<section class="card set"><h3>([^<]*)<\/h3>([\s\S]*?)<\/section>/g, (m, t, body) => {
+    const id = 'set-' + t, open = LazyApp.boxOpen && LazyApp.boxOpen(id);
+    return `<details class="card box" data-box="${esc(id)}"${open ? ' open' : ''}><summary><b>${t}</b>${icon('back', 'box__go')}</summary><div class="box__in set">${body}</div></details>`;
+  });
+
   views.settings = () => {
     const theme = document.documentElement.dataset.theme;
     const accent = DB.settings.accent || BP.brand?.accent || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
@@ -530,7 +535,7 @@
     } else if (parts[0] === 'x' && customViews[parts[1]]) {
       active = 'x-' + parts[1];
       html = customViews[parts[1]](params, helpers);
-    } else if (parts[0] === 'settings') { active = 'settings'; html = views.settings(); }
+    } else if (parts[0] === 'settings') { active = BP.tables.length > navTables().length ? 'more' : 'settings'; html = foldSettings(views.settings()); }
     else if (parts[0] === 'more') { active = 'more'; html = customViews.more ? customViews.more(params, helpers) : views.more(); }
     else html = customViews.home ? customViews.home(params, helpers) : views.home();
     const isForm = parts[2] === 'new' || parts[3] === 'edit';
