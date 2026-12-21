@@ -166,7 +166,7 @@
     o.b ? { l: 'בבנק עכשיו', v: F(o.b.amount) } : { l: 'נשאר מההכנסות עד עכשיו', v: F(o.f.income - o.f.spent) },
     o.inn > 0.5 && { l: 'עוד צפוי להיכנס', s: o.inL.map(x => x.name).join(', '), v: '+' + abs(o.inn), c: 'pos' },
     o.fixed > 0.5 && { l: 'עוד צפוי לרדת', s: o.fixL.map(x => x.name).join(', ') || 'אשראי', v: '−' + abs(o.fixed) },
-    o.varr > 0.5 && { l: 'קניות ושוטף', s: `${cnt(o.left, 'יום אחד', 'ימים')}, לפי 3 החודשים הקודמים`, v: '−' + abs(o.varr) }
+    o.varr > 0.5 && { l: 'קניות ושוטף', s: `עוד ${cnt(o.left, 'יום אחד', 'ימים')} עד סוף החודש, לפי 3 החודשים הקודמים`, v: '−' + abs(o.varr) }
   ].filter(Boolean);
   const why = o => `זו הערכה, לפי מה שבאמת נכנס ויצא בסוף כל אחד מ-3 החודשים הקודמים.${o.b && Math.abs(o.end - o.f.end) > 200 ? ` במסך הבית מופיע צפי אחר, ${F(o.f.end)}, כי שם סופרים רק הכנסות והוצאות של החודש, וכאן את הכסף שבאמת בבנק.` : ''}`;
 
@@ -420,7 +420,7 @@
   const R0 = n => Math.round(num(n));
   const D8 = /^\d{4}-\d{2}-\d{2}$/, M6 = /^\d{4}-\d{2}$/;
   const budOf = c => num(c.target) || num(c.now);
-  const line = (r, nm) => `${dOf(r)} | ${r.kind === 'הכנסה' ? '+' : '-'}${Math.round(num(r.amount) * 100) / 100} | ${hide(title(r))} | ${nm[r.category] || 'בלי קטגוריה'} | ${r.account || 'ידני'}${LazyApp.counted(r) ? '' : ' | ' + r.count}`;
+  const line = (r, nm) => `${dOf(r)} ${dayName(dOf(r))} | ${r.kind === 'הכנסה' ? '+' : '-'}${Math.round(num(r.amount) * 100) / 100} | ${hide(title(r))} | ${nm[r.category] || 'בלי קטגוריה'} | ${r.account || 'ידני'}${LazyApp.counted(r) ? '' : ' | ' + r.count}`;
   const names = h => Object.fromEntries((h.rows.categories || []).map(c => [c.id, c.name]));
   const flat = a => [a.head, plain(a.t), ...(a.rows || []).map(r => `- ${r.l}${r.s ? ` (${plain(r.s)})` : ''}: ${plain(r.v)}`), a.note ? plain(a.note) : ''].filter(Boolean).join('\n');
 
@@ -436,7 +436,7 @@
       `החודש עד עכשיו: נכנס ${R0(total(pick(h, t, null, 'inc')))}, יצא ${R0(total(pick(h, t, null, 'exp')))}.`,
       `צפי לסוף החודש: ${R0(o.end)}${b ? ' בבנק' : ''}. מורכב מ: ${lookRows(o).map(x => `${x.l}${x.s ? ` (${x.s})` : ''} ${plain(x.v)}`).join('; ')}. מותר לקניות ולשוטף עד סוף החודש: ${R0(o.end + o.varr - g)}, כלומר ${R0((o.end + o.varr - g) / o.left)} ליום ל-${o.left} ימים.`,
       `בחודש טיפוסי (6 חודשים אחרונים) נשאר: ${R0(avgLeft(h))}. יעד חיסכון חודשי: ${g || 'לא הוגדר'}.`,
-      `קטגוריות הוצאה, יצא החודש/תקציב: ${cats.map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'exp')))}/${R0(budOf(c)) || '-'}`).join('; ')}.`,
+      `קטגוריות הוצאה, יצא החודש/תקציב: ${cats.filter(c => budOf(c) || total(pick(h, t, { cats: [c] }, 'exp'))).map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'exp')))}/${R0(budOf(c)) || '-'}`).join('; ')}.`,
       `קטגוריות הכנסה: ${inc.map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'inc')))}`).join('; ')}.`
     ].join('\n');
   }
@@ -470,7 +470,7 @@
         for (const r of l.filter(LazyApp.counted)) { const k = by(r) + (r.kind === 'הכנסה' ? ' (הכנסה)' : ''), x = g[k] || (g[k] = [0, 0]); x[0] += num(r.amount); x[1]++; }
         const e = Object.entries(g).sort((x, y) => /month|day/.test(a.group_by) ? y[0].localeCompare(x[0]) : y[1][0] - x[1][0]);
         out.push(...e.slice(0, 30).map(([k, v]) => `${k}: ${R0(v[0])} (${v[1]})`));
-      } else out.push(...l.slice(0, Math.max(1, Math.min(25, +a.limit || 15))).map(r => line(r, nm)));
+      } else out.push(...l.slice(0, +a.limit >= 1 && +a.limit <= 25 ? Math.round(+a.limit) : 15).map(r => line(r, nm)));
       return out.join('\n');
     },
     month_summary(a, h) {
@@ -479,12 +479,28 @@
       return [`חודש ${a.month} (${P.label(a.month)}): נכנס ${R0(i)}, יצא ${R0(e)}, הפרש ${R0(i - e)}`, 'קטגוריה: יצא / תקציב / חודש קודם',
         ...(h.rows.categories || []).map(c => { const s = c.group === 'הכנסות' ? 'inc' : 'exp', w = { cats: [c] }, u = total(pick(h, t, w, s)), q = total(pick(h, p, w, s)); return u || q ? `${c.name}${s === 'inc' ? ' (הכנסה)' : ''}: ${R0(u)} / ${s === 'inc' ? '-' : R0(budOf(c)) || '-'} / ${R0(q)}` : ''; }).filter(Boolean)].join('\n');
     },
+    can_buy(a, h) {
+      const p = Math.max(0, num(a.price)), n = Math.min(60, Math.max(0, Math.round(num(a.payments))));
+      return `ההחלטה והחשבון:\n${flat(afford(h, { item: String(a.item || '').slice(0, 40), price: p, pays: n > 1 ? n : 0, next: a.next_month === true }))}`;
+    },
+    recurring(a, h, seen) {
+      const T = alt(a.text), nm = names(h), ks = [6, 5, 4, 3, 2, 1, 0].map(n => P.shift(P.now(), -n)), g = {};
+      if (!T.length) return 'צריך text';
+      for (const r of h.rows.tx || []) {
+        const m = P.txKey(r), k = hide(title(r));
+        if (!ks.includes(m) || !T.some(x => norm(`${r.desc || ''} ${nm[r.category] || ''}`).toLowerCase().includes(x))) continue;
+        const x = g[k] || (g[k] = { by: {}, c: nm[r.category] || 'בלי קטגוריה', l: [] }); x.by[m] = (x.by[m] || 0) + num(r.amount); x.l.push(r);
+      }
+      const e = Object.entries(g).sort((x, y) => Object.keys(y[1].by).length - Object.keys(x[1].by).length).slice(0, 10);
+      seen.list = byDate(e.flatMap(x => x[1].l));
+      return e.length ? ['7 חודשי התקציב האחרונים, כולל הנוכחי:', ...e.map(([k, x]) => { const n = Object.keys(x.by).length; return `${k} (${x.c}): ${n >= 5 ? 'קבוע, כמעט כל חודש' : n >= 3 ? 'חוזר, אבל לא כל חודש' : n === 2 ? 'היה בחודשיים בלבד' : 'היה בחודש אחד בלבד, לא נראה קבוע'}. ${Object.entries(x.by).map(([m, v]) => `${m}: ${R0(v)}`).join(', ')}`; })].join('\n') : 'לא נמצאו תנועות כאלה ב-7 החודשים האחרונים.';
+    },
     info: (a, h) => TOPIC[a.topic] ? hideAll(flat(answer(TOPIC[a.topic], h, null))) : 'נושא לא מוכר'
   };
   const hideAll = x => x.replace(/\d{7,}/g, '#');
 
   // בדיקה: כל סכום בתשובה צריך להופיע בנתונים, או להיות סכום או הפרש של שני מספרים מהם
-  const MONEY = /([−\-–]\s?)?(?:₪\s?([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s?(?:₪|ש"ח|שח(?![א-ת])|שקל(?:ים)?))/g;
+  const MONEY = /((?<![א-ת])[−\-–]\s?)?(?:₪\s?([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s?(?:₪|ש"ח|שח(?![א-ת])|שקל(?:ים)?))/g;
   const val = (a, b) => +String(a || b || '').replace(/,/g, '');
   function unsure(text, src) {
     const all = [...new Set((src.replace(/\d{4}-\d{2}(-\d{2})?/g, ' ').match(/\d[\d,]*(?:\.\d+)?/g) || []).map(x => +x.replace(/,/g, '')))].filter(x => x >= 1), near = (x, y) => Math.abs(x - y) <= 1.5, bad = [];
@@ -495,7 +511,7 @@
   const fmtAi = x => E(x).replace(/&quot;/g, '"').replace(MONEY, (m, neg, a, b) => { const v = val(a, b); return isFinite(v) ? `<span class="ltr">${neg ? '−' : ''}${abs(v)}</span>` : m; }).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '');
   function show(text) {
     let chips = [];
-    text = String(text || '').replace(/\n?\s*\**המשך\**:\**\s*(.+)\s*$/, (m, l) => { chips = l.split('|').map(x => x.replace(/[*"]/g, '').trim()).filter(x => x && x.length < 60).slice(0, 3); return ''; }).trim();
+    text = String(text || '').replace(/[\u2010\u2011]/g, '-').replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').replace(/([א-ת])-\s?[-–−]+\s?(?=\*{0,2}[\d₪])/g, '$1-−').replace(/\n?\s*\**המשך\**:\**\s*(.+)\s*$/, (m, l) => { chips = l.split('|').map(x => x.replace(/[*"]/g, '').trim()).filter(x => x && x.length < 60).slice(0, 3); return ''; }).trim();
     let html = '', open = false;
     for (const raw of text.split('\n')) {
       const l = raw.trim(), item = /^(?:[-•*]|\d+[.)])\s+(.+)$/.exec(l);
@@ -509,13 +525,22 @@
   LazyApp.askSend = async body => { const { data, error } = await LazyApp.helpers.cloud.functions.invoke('ask-ai', { body }); return error || !data ? { error: 'net' } : data; };
   const smart = () => { const h = LazyApp.helpers; return !!(h.live && net.state === 'on'); };
   const probe = () => net.job || (net.job = LazyApp.askSend({ ping: true }).then(d => { net.state = d.ok ? 'on' : d.error === 'net' ? '' : 'off'; if (!net.state) net.job = null; }, () => { net.job = null; }));
+  // שאלה על שינוי ביתרה: מכינים את הבדיקה מראש, כדי שהבינה תסתמך על תנועות הבנק ולא על רשימת ההוצאות
+  function ready(q, h, past, seen) {
+    const n = norm(q), today = iso(day0()), us = past.filter(m => m.role === 'user').map(m => norm(m.content)), lastA = (past[past.length - 1] || {}).content || '';
+    const BANK = /יתרה|יתרת|בבנק|בחשבון|מהחשבון|מהבנק/, about = BANK.test(n) || (wordsN(n) <= 5 && BANK.test((us[us.length - 1] || '') + ' ' + lastA.slice(0, 200)) && !who(n, when(n), h, 'exp'));
+    if (!bankOf(h) || !about || !/ ו?(?:ש|ה)?(?:ירד|ירדה|ירידה|עלה|עלתה|עלייה|השתנ[א-ת]+|נעלם|נעלמו|הלך|הלכו|קרה)(?= )/.test(n)) return '';
+    const t = when(n) || us.map(x => when(x)).filter(Boolean).pop(), from = t && t.from < today ? t.from : iso(day0(-7)), to = t && !t.point && t.to < today ? t.to : today;
+    return '\n\nבדיקת היתרה לשאלה הזו כבר נעשתה, ענה לפיה ובלי כלי נוסף:\n' + TOOLS.bank_change({ from, to }, h, seen);
+  }
   // שיחה עם הבינה: היא מבקשת נתונים, הכלים כאן מחזירים, עד שיש תשובה
   async function brain(q, h, past) {
-    const context = snapshot(h), messages = [...past, { role: 'user', content: q }], seen = { list: [] };
+    const seen = { list: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q }];
+    let waited = 0;
     let src = context + ' ' + messages.map(m => m.content).join(' ');
     for (let i = 0; i < 5; i++) {
       let d = await LazyApp.askSend({ context, messages, final: i === 4 });
-      if (d.error === 'limit' && d.wait <= 20) { await new Promise(r => setTimeout(r, d.wait * 1000 + 300)); d = await LazyApp.askSend({ context, messages, final: i === 4 }); }
+      while (d.error === 'limit' && waited + d.wait <= 40) { waited += d.wait + 1; await new Promise(r => setTimeout(r, d.wait * 1000 + 800)); d = await LazyApp.askSend({ context, messages, final: i === 4 }); }
       if (d.error) return { error: d.error, wait: d.wait };
       const calls = d.message.tool_calls || [];
       if (!calls.length) {
