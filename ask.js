@@ -258,9 +258,11 @@
     if (!q.trim()) return miss();
     const add = addLocal(q, h, t);
     if (add) return add;
+    const fx = fixLocal(q, h, t);
+    if (fx) return fx;
     if (has(/^ (?:היי|הי|שלום|אהלן|בוקר טוב|ערב טוב|מה נשמע|מה שלומך)[א-ת ]{0,12} $/)) return { t: 'שלום! אפשר לשאול אותי על הכסף שלכם. לדוגמה:', chips: EX };
     if (has(/^ (?:תודה|מעולה|יופי|אחלה|סבבה|פצצה)[א-ת ]{0,10} $/)) return { t: 'בשמחה. יש עוד שאלה?' };
-    if (has(/מה אתה (?:יודע|יכול)|מה אפשר לשאול|^ עזרה $|דוגמאות| מי אתה /)) return { t: 'אני יודע לענות על קניות, יתרה בבנק, תנועות, קטגוריות, חנויות, תקציב, מעשר, חובות וחגים. לדוגמה:', chips: [...EX, 'כמה נשאר לסופר?', 'מתי נכנסה המשכורת?', 'כמה מעשר נשאר?', 'מי חייב לנו?', 'הוצאתי 20 שקל על מאפייה'] };
+    if (has(/מה אתה (?:יודע|יכול)|מה אפשר לשאול|^ עזרה $|דוגמאות| מי אתה /)) return { t: 'אני יודע לענות על קניות, יתרה בבנק, תנועות, קטגוריות, חנויות, תקציב, מעשר, חובות וחגים. לדוגמה:', chips: [...EX, 'כמה נשאר לסופר?', 'מתי נכנסה המשכורת?', 'כמה מעשר נשאר?', 'מי חייב לנו?', 'הוצאתי 20 שקל על מאפייה', 'תעביר את אושר עד לסופר'] };
 
     // המשך של שאלה קודמת
     const qf = q.replace(/^ (?:ומה עם|מה עם|ומה|וכמה|ואם) /, ' ').replace(/^ ו(?=[א-ת])/, ' '), tf = when(qf);
@@ -457,9 +459,10 @@
     return drafts[id] = { id, state: 'open', cat: cat ? cat.name : '', dup: dup ? { t: title(dup), d: dOf(dup) } : null, row: { kind, amount, desc, date, source: 'ידני', count: 'רגיל', ...(cat ? { category: cat.id } : {}), ...(a.who === 'אשתי' || a.who === 'אני' ? { who: a.who } : {}), ...(a.note ? { notes: String(a.note).slice(0, 200) } : {}) } };
   }
   const first = d => norm(d.row.desc).trim().split(' ')[0];
-  const draftsAnswer = l => ({ t: l.length > 1 ? 'הכנתי את התנועות. לשמור אותן?' : `הכנתי את ה${l[0].row.kind}. לשמור?`, drafts: l, noFb: true });
-  const draftText = d => `${d.row.kind}: ${d.row.desc}, ${R0(d.row.amount)} ₪, ${d.cat || 'בלי קטגוריה'}, ${d.row.date}, ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל', edit: 'נפתח לעריכה' }[d.state]}`;
+  const draftsAnswer = l => l[0].fix ? { t: l.some(d => d.state === 'pick') ? 'מצאתי כמה תנועות. לאיזו התכוונתם?' : 'זה השינוי שהכנתי. לשמור?', drafts: l, noFb: true } : ({ t: l.length > 1 ? 'הכנתי את התנועות. לשמור אותן?' : `הכנתי את ה${l[0].row.kind}. לשמור?`, drafts: l, noFb: true });
+  const draftText = d => d.fix ? fixText(d) : `${d.row.kind}: ${d.row.desc}, ${R0(d.row.amount)} ₪, ${d.cat || 'בלי קטגוריה'}, ${d.row.date}, ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל', edit: 'נפתח לעריכה' }[d.state]}`;
   function draftHtml(d, i) {
+    if (d.fix) return fixHtml(d);
     const r = d.row, inc = r.kind === 'הכנסה', p = new URLSearchParams({ kind: r.kind, amount: r.amount, desc: r.desc, date: r.date, ...(r.category ? { category: r.category } : {}), ...(r.who ? { who: r.who } : {}), ...(r.notes ? { notes: r.notes } : {}) });
     return `<div class="ask__draft ask__draft--${d.state}"><div class="ask__dtop"><span><b>${E(r.desc)}</b><small>${E(d.cat || 'בלי קטגוריה, יחכה במיון המהיר')} · ${dayName(r.date)}, ${dm(r.date)}${r.who ? ' · ' + E(r.who) : ''}</small></span><em class="${inc ? 'pos' : ''} ltr">${inc ? '+' : '−'}${abs(r.amount).replace(/[\d,]+(?=\u2069)/, r.amount.toLocaleString('en-US'))}</em></div>
       ${d.state === 'open' ? `${d.dup ? `<p class="ask__warn">שימו לב: כבר רשומה תנועה באותו סכום, "${E(d.dup.t)}" מ-${dm(d.dup.d)}. אולי זו אותה תנועה.</p>` : inc || i ? '' : '<p class="ask__tip">שילמתם בכרטיס או מהבנק? אין צורך לשמור, זה מגיע לבד. שומרים כאן בעיקר מזומן.</p>'}
@@ -471,15 +474,85 @@
     if (!d || d.busy) return;
     if (act === 'edit') { d.state = 'edit'; draw(); return; }
     if (act === 'off') { d.state = 'off'; draw(); return; }
+    if (act === 'pick') { const r = d.rows.find(x => x.id === el.dataset.row); if (r) { d.rows = [r]; d.state = 'open'; draw(); } return; }
     d.busy = true; el.disabled = true;
     try {
-      if (act === 'save' && d.state === 'open') { const s = await h.save('tx', { ...d.row }); d.saved = s.id; d.state = 'saved'; }
+      if (d.fix) await fixDo(d, act, h);
+      else if (act === 'save' && d.state === 'open') { const s = await h.save('tx', { ...d.row }); d.saved = s.id; d.state = 'saved'; }
       else if (act === 'undo' && d.state === 'saved') { await h.remove('tx', d.saved); d.state = 'off'; }
       if (!document.querySelector('.ask-pop.is-on') && !/^#\/x\/ask/.test(location.hash)) return;
       const y = window.scrollY; h.render(); window.scrollTo(0, y);
       h.toast(d.state === 'saved' ? 'נשמר' : 'השמירה בוטלה');
     } catch (e) { console.error(e); h.toast('לא הצלחתי לשמור. בדקו את החיבור לאינטרנט ונסו שוב'); }
     finally { d.busy = false; draw(); }
+  }
+  // תיקון תנועה קיימת: מוצאים, מציגים לפני ואחרי, ושומרים רק באישור
+  const COUNT = ['רגיל', 'לא נספר', 'חייבים לנו', 'החזר שקיבלנו'];
+  function fix(h, f, c) {
+    f = f || {}; c = c || {};
+    const T = alt(f.text), nm = names(h), one = D8.test(f.date || ''), a0 = num(f.amount);
+    if (!T.length && !one && !a0 && !D8.test(f.from || '')) return { err: 'צריך לזהות את התנועה: שם, תאריך או סכום. שאל את המשתמש.' };
+    let l = byDate((h.rows.tx || []).filter(r => (!T.length || T.some(x => norm(`${r.desc || ''} ${r.note || ''} ${r.notes || ''} ${nm[r.category] || ''}`).toLowerCase().includes(x)))
+      && (!one || dOf(r) === f.date) && (one || !D8.test(f.from || '') || dOf(r) >= f.from) && (one || !D8.test(f.to || '') || dOf(r) <= f.to) && (!a0 || Math.abs(num(r.amount) - a0) < 1) && (!f.kind || !/^(הוצאה|הכנסה)$/.test(f.kind) || (r.kind === 'הכנסה') === (f.kind === 'הכנסה'))));
+    if (!l.length) return { err: 'לא נמצאה תנועה כזו. נסה חיפוש רחב יותר ב-transactions, או שאל את המשתמש.' };
+    const ch = {}, inc = l[0].kind === 'הכנסה';
+    if (c.category) {
+      const pool = (h.rows.categories || []).filter(x => (x.group === 'הכנסות') === inc), n = x => norm(x).trim(), cn = n(c.category), w = who(norm(c.category), null, h, inc ? 'inc' : 'exp');
+      const cat = pool.find(x => n(x.name) === cn) || (w && w.cats && w.cats.length === 1 && w.cats[0]) || pool.find(x => n(x.name).includes(cn));
+      if (!cat) return { err: `אין קטגוריה "${c.category}". הקטגוריות: ${pool.map(x => x.name).join(', ')}` };
+      ch.category = cat.id;
+      l = l.filter(r => (r.kind === 'הכנסה') === inc);
+    }
+    if (num(c.amount) > 0) ch.amount = Math.round(num(c.amount) * 100) / 100;
+    if (D8.test(c.date || '') && !isNaN(new Date(c.date))) ch.date = c.date;
+    if (c.desc) ch.desc = String(c.desc).trim().slice(0, 80);
+    if (c.note) ch.note = String(c.note).trim().slice(0, 200);
+    if (COUNT.includes(c.count)) ch.count = c.count;
+    if (c.owed_by) ch.owed_by = String(c.owed_by).trim().slice(0, 60);
+    const ks = Object.keys(ch);
+    if (!ks.length) return { err: 'לא צוין מה לשנות. שאל את המשתמש.' };
+    const same = r => ks.every(k => String(r[k] || (k === 'count' ? 'רגיל' : '')) === String(ch[k]));
+    const need = l.filter(r => !same(r));
+    if (!need.length) return { err: 'התנועה כבר רשומה ככה, אין מה לשנות.' };
+    // סכום, תאריך ושם משנים רק לתנועה אחת
+    const all = f.all === true && !ch.amount && !ch.date && !ch.desc, rows = all ? need.slice(0, 100) : need.slice(0, 5), id = 'f' + Date.now().toString(36) + Object.keys(drafts).length;
+    return drafts[id] = { id, fix: true, state: all || need.length === 1 ? 'open' : 'pick', rows, ch, row: { desc: title(rows[0]) }, more: need.length - rows.length };
+  }
+  const LBL = { category: 'קטגוריה', amount: 'סכום', date: 'תאריך', desc: 'שם', note: 'הערה', count: 'איך לספור', owed_by: 'מי חייב' };
+  const show1 = (k, v, nm) => !v ? (k === 'count' ? 'רגיל' : 'ריק') : k === 'category' ? E(nm[v] || 'בלי קטגוריה') : k === 'amount' ? abs(v) : k === 'date' ? dm(v) : E(v);
+  const fixText = d => { const nm = names(LazyApp.helpers); return `שינוי של ${d.rows.length === 1 ? `${title(d.rows[0])}, ${R0(d.rows[0].amount)} ₪, ${dOf(d.rows[0])}` : `${d.rows.length} תנועות`}: ${Object.entries(d.ch).map(([k, v]) => `${LBL[k]} ל-${plain(show1(k, v, nm))}`).join(', ')}. ${{ open: 'מחכה לאישור', pick: 'מחכה שהמשתמש יבחר תנועה', saved: 'נשמר', off: 'בוטל' }[d.state]}`; };
+  function fixHtml(d) {
+    const nm = names(LazyApp.helpers), src = r => (d.before && d.before.find(x => x.id === r.id)) || r, r0 = src(d.rows[0]), many = d.rows.length > 1, ks = Object.entries(d.ch);
+    const row = r => `<span><b>${E(title(r))}</b><small>${dayName(dOf(r))}, ${dm(dOf(r))} · ${E(nm[r.category] || 'בלי קטגוריה')}</small></span><em class="ltr">${r.kind === 'הכנסה' ? '+' : '−'}${abs(num(r.amount))}</em>`;
+    if (d.state === 'pick') return `<div class="ask__picks">${d.rows.map(r => `<button type="button" class="ask__pick" data-askd="pick" data-id="${d.id}" data-row="${E(r.id)}">${row(r)}</button>`).join('')}</div>${d.more > 0 ? `<small class="ask__note">יש עוד ${d.more}. אפשר לכתוב תאריך או סכום כדי לדייק.</small>` : ''}<div class="ask__dbtn"><button type="button" class="btn btn--ghost" data-askd="off" data-id="${d.id}">לבטל</button></div>`;
+    const learn = d.ch.category && d.state === 'open' ? '<p class="ask__tip">מעכשיו האפליקציה תשייך לקטגוריה הזו גם קניות חדשות עם אותו שם.</p>' : '';
+    return `<div class="ask__draft ask__draft--${d.state}">${many ? `<div class="ask__dtop"><span><b>${d.rows.length} תנועות</b><small>${E([...new Set(d.rows.map(title))].slice(0, 3).join(', '))}</small></span><em class="ltr">${abs(d.rows.reduce((a, r) => a + num(r.amount), 0))}</em></div><details><summary>להראות את התנועות</summary><ul class="ask__rows">${d.rows.map(r => `<li><div>${row(src(r))}</div></li>`).join('')}</ul></details>` : `<div class="ask__dtop">${row(r0)}</div>`}
+      <ul class="ask__chg">${ks.map(([k, v]) => { const was = many ? [...new Set(d.rows.map(r => show1(k, src(r)[k], nm)))] : [show1(k, src(d.rows[0])[k], nm)]; return `<li><small>${LBL[k]}</small><span><s>${was.length > 2 ? 'כמה שונות' : was.join(', ')}</s> <i>במקומו</i> <b>${show1(k, v, nm)}</b></span></li>`; }).join('')}</ul>${d.more > 0 ? `<p class="ask__warn">יש עוד ${d.more} תנועות. אחרי השמירה אפשר לבקש שוב.</p>` : ''}${learn}
+      ${d.state === 'open' ? `<div class="ask__dbtn"><button type="button" class="btn btn--primary" data-askd="save" data-id="${d.id}">לשמור</button><button type="button" class="btn btn--ghost" data-askd="off" data-id="${d.id}">לבטל</button></div>` : d.state === 'saved' ? `<div class="ask__dend"><b>השינוי נשמר</b><button type="button" data-askd="undo" data-id="${d.id}">להחזיר לקדמותו</button></div>` : '<div class="ask__dend">בוטל, לא השתנה כלום</div>'}</div>`;
+  }
+  async function fixDo(d, act, h) {
+    const each = async (l, fn) => { for (let i = 0; i < l.length;) { const n = i ? 10 : 1; await Promise.all(l.slice(i, i + n).map(fn)); i += n; } };
+    const cat = () => (h.rows.categories || []).find(c => c.id === d.ch.category);
+    if (act === 'save' && d.state === 'open') {
+      if (!d.before) { d.before = d.rows.map(r => ({ ...r })); d.words = cat() ? String(cat().keywords || '') : ''; }
+      await each(d.rows, r => h.save('tx', { ...((h.rows.tx || []).find(x => x.id === r.id) || r), ...d.ch }));
+      d.state = 'saved';
+    } else if (act === 'undo' && d.state === 'saved') {
+      // קודם מחזירים את המילים שהקטגוריה למדה, ואז את התנועות עצמן
+      if (cat() && String(cat().keywords || '') !== d.words) await h.save('categories', { ...cat(), keywords: d.words });
+      await each(d.before, r => { const now = (h.rows.tx || []).find(x => x.id === r.id) || r, back = {}; for (const k of Object.keys(d.ch)) back[k] = r[k] == null ? '' : r[k]; return h.save('tx', { ...now, ...back }); });
+      if (cat() && String(cat().keywords || '') !== d.words) await h.save('categories', { ...cat(), keywords: d.words });
+      d.state = 'off';
+    }
+  }
+  // "תעביר את אושר עד לסופר" בלי בינה מלאכותית
+  function fixLocal(q, h, t) {
+    const m = /^ (?:תעביר|תעבירי|להעביר|העבר|תשנה|תשני|לשנות|שנה)(?: לי)?(?: את)? (.+?) (?:לקטגוריית |לקטגוריה (?:של )?|ל)([א-ת].*?) $/.exec(q);
+    if (!m) return null;
+    const w = who(' ' + m[2] + ' ', null, h, ''), all = / כל /.test(q), t1 = when(' ' + m[1] + ' '), x = cut(' ' + m[1] + ' ', t1).replace(/ (?:ה?קנ?י?יה|ה?קניות|ה?תנועה|ה?תנועות|ה?הוצאה|ה?הוצאות|כל|של|ב|מ|את)(?= )/g, ' ').trim(), p = priceOf(' ' + m[1] + ' ', t1);
+    if (!w || !w.cats || w.cats.length !== 1) return null;
+    const d = fix(h, { text: x.replace(/[\d₪.]+|שקלים|שקל/g, ' ').trim().replace(/^[במ](?=[א-ת]{3})/, ''), amount: p, ...(t1 ? { from: t1.from, to: t1.to } : {}), all }, { category: w.cats[0].name });
+    return d.err ? { t: E(d.err.split('. ')[0].replace(/\.$/, '')) + '.' } : draftsAnswer([d]);
   }
   // "הוצאתי 50 שקל על מאפייה" בלי בינה מלאכותית
   const ADD = /^ (?:(?:תוסיף|תוסיפי|הוסף|להוסיף|תרשום|תרשמי|רשום|לרשום)(?: לי| לנו)?(?: את)?(?: ה?(הוצאה|הכנסה))?(?: של)?|(הוצאתי|הוצאנו|שילמתי|שילמנו|קניתי|קנינו)|(קיבלתי|קיבלנו|נכנס לי|נכנסו לי)) /;
@@ -536,12 +609,19 @@
     add_transaction(a, h, seen) {
       const l = (Array.isArray(a.items) ? a.items : [a]).slice(0, 8).map(x => draft(h, x || {})).filter(Boolean)
         // תנועה זהה שכבר נשמרה מהשיחה הזו לא מוצעת שוב כשמתקנים תנועה אחרת
-        .filter((d, i, all) => all.length < 2 || !Object.values(drafts).some(o => o.state === 'saved' && o.row.desc === d.row.desc && o.row.amount === d.row.amount && o.row.date === d.row.date));
+        .filter((d, i, all) => all.length < 2 || !Object.values(drafts).some(o => !o.fix && o.state === 'saved' && o.row.desc === d.row.desc && o.row.amount === d.row.amount && o.row.date === d.row.date));
       if (!l.length) return 'חסר סכום או תיאור. שאל את המשתמש מה חסר.';
       // תיקון של טיוטה: הקודמת, עם אותו תיאור, מתבטלת
-      for (const o of Object.values(drafts)) if (o.state === 'open' && !l.includes(o) && !seen.drafts.includes(o) && l.some(d => first(d) === first(o))) o.state = 'off';
+      for (const o of Object.values(drafts)) if (!o.fix && o.state === 'open' && !l.includes(o) && !seen.drafts.includes(o) && l.some(d => first(d) === first(o))) o.state = 'off';
       seen.drafts.push(...l);
       return 'הוכנו טיוטות, מחכות לאישור המשתמש: ' + l.map(draftText).join('; ');
+    },
+    edit_transaction(a, h, seen) {
+      const d = fix(h, a.find, a.change);
+      if (d.err) return d.err;
+      for (const o of Object.values(drafts)) if (o.fix && o !== d && !seen.drafts.includes(o) && /open|pick/.test(o.state)) o.state = 'off';
+      seen.drafts.push(d);
+      return fixText(d);
     },
     can_buy(a, h) {
       const p = Math.max(0, num(a.price)), n = Math.min(60, Math.max(0, Math.round(num(a.payments))));
@@ -598,6 +678,8 @@
     return '\n\nבדיקת היתרה לשאלה הזו כבר נעשתה, ענה לפיה ובלי כלי נוסף:\n' + TOOLS.bank_change({ from, to }, h, seen);
   }
   // שיחה עם הבינה: היא מבקשת נתונים, הכלים כאן מחזירים, עד שיש תשובה
+  const ACT = / (?:אל תספור|אל תספרי|לא לספור|תעביר|תעבירי|תשנה|תשני|שנה|תסמן|תסמני|סמן|תתקן|תתקני|תקן|תעדכן|תעדכני|עדכן|תוסיף|תוסיפי|הוסף|תרשום|תרשמי|רשום|הוצאתי|הוצאנו|שילמתי|שילמנו|קניתי|קנינו|קיבלתי|קיבלנו|כן|תמחק|תמחקי) /;
+  const DID = /(?:^|[\s,.])(?:ו?(?:סימנתי|סימנו|נסמן|אסמן|העברתי|העברנו|נעביר|אעביר|שיניתי|שינינו|נשנה|אשנה|עדכנתי|עדכנו|נעדכן|תיקנתי|נתקן|רשמתי|רשמנו|נרשום|הוספתי|הוספנו|נוסיף|מחקתי|מחקנו|נמחק|נשמר|נשמרה|שמרתי|סומן|סומנה|הועבר|הועברה|עודכן|עודכנה|לא תיספר|לא נספור))(?=[\s,.:!]|$)/;
   async function brain(q, h, past, hint) {
     const seen = { list: [], drafts: [], used: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q + (hint || '') }];
     let waited = 0;
@@ -610,6 +692,13 @@
       if (!calls.length) {
         const s = show(d.message.content), bad = unsure(s.text, src);
         if (!s.html) return { error: 'ai' };
+        // הבינה טוענת שרשמה או שינתה, אבל לא הכינה כלום: מחזירים אותה לכלי פעם אחת, ואם שוב לא, אומרים את האמת
+        if (ACT.test(norm(q)) && DID.test(s.text) && !/\?/.test(s.text)) {
+          if (seen.nudged || i >= 3) return { ai: true, used: seen.used, t: 'לא הצלחתי להכין את השינוי, ושום דבר לא השתנה. אפשר לכתוב שוב עם שם העסק, הסכום או התאריך.' };
+          seen.nudged = true;
+          messages.push({ role: 'assistant', content: d.message.content }, { role: 'user', content: 'עוד לא הוכן שום שינוי. קרא עכשיו ל-edit_transaction או ל-add_transaction כדי להכין אותו לאישור שלי.' });
+          continue;
+        }
         return { ai: true, used: seen.used, html: s.html, text: s.text, chips: s.chips, more: rowsOf(seen.list, 25), note: bad.length ? `${bad.length === 1 ? 'הסכום' : 'הסכומים'} ${bad.map(abs).join(', ')} ${bad.length === 1 ? 'חושב' : 'חושבו'} על ידי הבוט ולא ${bad.length === 1 ? 'מופיע' : 'מופיעים'} בנתונים כמו שהם. כדאי לוודא.` : '' };
       }
       messages.push(d.message);
@@ -620,7 +709,7 @@
         messages.push({ role: 'tool', tool_call_id: c.id, content: out });
       }
       // הטיוטות מוכנות: מציגים מיד לאישור, בלי עוד פנייה לבינה
-      if (seen.drafts.length && calls.every(c => c.function.name === 'add_transaction')) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
+      if (seen.drafts.length && calls.every(c => /^(add|edit)_transaction$/.test(c.function.name))) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
     }
     return { error: 'ai' };
   }
@@ -652,9 +741,9 @@
       ${m.a.rows && m.a.rows.length ? `<ul class="ask__rows">${m.a.rows.map(li).join('')}</ul>` : ''}
       ${m.a.more && m.a.more.length ? `<details><summary>${m.a.more.length === 1 ? 'להראות את התנועה' : 'להראות את התנועות'}</summary><ul class="ask__rows">${m.a.more.map(li).join('')}</ul></details>` : ''}
       ${m.a.note ? `<small class="ask__note">${m.a.note}</small>` : ''}
-      ${m.a.link ? `<a class="ask__link" href="${E(m.a.link.href)}">${E(m.a.link.t)}</a>` : ''}${fbHtml(m)}</div>${last && m.a.chips && m.a.chips.length ? chips(m.a.chips) : ''}`;
+      ${m.a.link ? `<a class="ask__link" href="${E(m.a.link.href)}">${E(m.a.link.t)}</a>` : ''}${fbHtml(m)}${m.a.alert ? `<button type="button" class="ask__fbopen" data-asktip="toggle">${mem.get().off ? 'להקפיץ שוב הודעות חשובות' : 'לא להקפיץ לי הודעות'}</button>` : ''}</div>${last && m.a.chips && m.a.chips.length ? chips(m.a.chips) : ''}`;
   const listHtml = () => chat.list.length ? chat.list.map((m, i) => bubble(m, i === chat.list.length - 1)).join('')
-    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם, או לכתוב "הוצאתי 20 שקל על מאפייה" ואכין רישום לאישור. למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}</div>${chips(EX)}`;
+    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם, או לכתוב "הוצאתי 20 שקל על מאפייה" ואכין רישום לאישור. למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}${mem.get().off ? '<button type="button" class="ask__fbopen" data-asktip="toggle">להקפיץ שוב הודעות חשובות</button>' : ''}</div>${chips(EX)}`;
   LazyApp.view('ask', (params, h) => {
     const q = params && params.get && params.get('q');
     if (q) { history.replaceState(null, '', '#/x/ask'); push(q); }
@@ -733,6 +822,61 @@
     if (inp) inp.value = '';
     scroll();
   }
+  // ---------- הודעות חשובות: העוזר מקפיץ אותן לידו, פעם אחת לכל עניין. הכול מחושב במכשיר ----------
+  const mem = { get: () => { try { return JSON.parse(localStorage.getItem('ask_alerts') || '{}') || {}; } catch { return {}; } }, set: x => { try { localStorage.setItem('ask_alerts', JSON.stringify(x)); } catch { /* */ } } };
+  function alerts(h) {
+    const out = [], b = bankOf(h), o = outlook(h), k = P.now(), today = iso(day0()), day = o.f.hasHistory ? o.varr / o.left : 0, up = b ? upcoming(h).reduce((a, x) => a + x.sum, 0) : 0;
+    const week = iso(day0(-new Date().getDay()));
+    if (b && b.amount < 0) out.push({ key: `minus:${week}`, s: 'החשבון במינוס', t: `החשבון בבנק במינוס: ${F(b.amount)}.`, chips: ['למה היתרה ירדה?', 'מה עוד צפוי להיכנס?'] });
+    else if (b && up > b.amount) out.push({ key: `card:${week}`, s: 'אין מספיק בבנק לחיוב האשראי', t: `חיוב האשראי הקרוב הוא ${F(up)}, ובבנק יש ${F(b.amount)}.`, chips: ['מתי חיוב האשראי?', 'למה היתרה ירדה?'] });
+    else if (b && day > 0 && b.amount < day * 3) out.push({ key: `low:${week}`, s: 'היתרה בבנק נמוכה', t: `בבנק נשארו ${F(b.amount)}. בימים האלה יוצאים לכם בדרך כלל ${F(day)} ליום.${o.inn > 0.5 ? ` עד סוף החודש עוד צפויים להיכנס ${F(o.inn)}.` : ''}`, chips: ['למה היתרה ירדה?', 'כמה מותר להוציא היום?'] });
+    const cats = (h.rows.categories || []).filter(c => EXP.includes(c.group) && c.group !== 'מעשרות וצדקה' && budOf(c)), over = cats.map(c => ({ c, u: total(pick(h, { keys: [k] }, { cats: [c] }, 'exp')), b: budOf(c) })).filter(x => x.u - x.b >= 50 && x.u > x.b * 1.1).sort((x, y) => (y.u - y.b) - (x.u - x.b));
+    for (const x of over) out.push({ key: `over:${k}:${x.c.id}`, over: x, s: `${x.c.name}: חריגה מהתקציב`, t: `ב${E(x.c.name)} יצאו ${F(x.u)} מתוך תקציב של ${F(x.b)}.`, chips: [`על מה יצא ב${x.c.name}?`, 'איך אפשר לחסוך?'] });
+    for (const r of byDate(h.rows.tx || []).filter(r => r.kind !== 'הכנסה' && LazyApp.counted(r) && r.source !== 'ידני' && num(r.amount) >= 800 && dOf(r) <= today && dOf(r) >= iso(day0(-2)))) {
+      const c = (h.rows.categories || []).find(x => x.id === r.category);
+      if (!c || !['הוצאות קבועות', 'מעשרות וצדקה'].includes(c.group)) out.push({ key: 'big:' + r.id, s: 'ירדה הוצאה גדולה', t: `ירדה הוצאה גדולה: ${E(title(r))}, ${F(num(r.amount))}, ב-${dm(dOf(r))}.`, chips: ['זה תשלום קבוע?', 'כמה מותר להוציא היום?'] });
+    }
+    if (o.f.hasHistory && o.f.dE >= 8 && o.left >= 3 && o.end < -100) out.push({ key: `end:${k}`, s: 'צפוי מינוס בסוף החודש', t: `בסוף החודש צפוי ${b ? 'בבנק ' : ''}${F(o.end)}.${b ? ' זה לפי מה שיש עכשיו בחשבון. הצפי במסך הבית בודק רק הכנסות מול הוצאות של החודש.' : ''}`, chips: ['איך אפשר לחסוך?', 'כמה מותר להוציא היום?'] });
+    return out;
+  }
+  LazyApp.askAlerts = alerts;
+  const al = { list: [], n: -1, t: 0, tip: null };
+  function alertCheck() {
+    const h = LazyApp.helpers, n = (h.rows.tx || []).length + ':' + ((bankOf(h) || {}).at || '');
+    if (!h.live || al.n === n || !(h.rows.tx || []).length) return;
+    al.n = n;
+    const seen = mem.get();
+    if (seen.off) return;
+    let l; try { l = alerts(h).filter(x => !(seen.k || {})[x.key]); } catch (e) { console.error(e); return; }
+    al.list = l; badge();
+    clearTimeout(al.t);
+    if (l.length) al.t = setTimeout(tipShow, 1800);
+  }
+  const badge = () => { if (pop.btn) { pop.btn.dataset.n = al.list.length || ''; pop.btn.setAttribute('aria-label', al.list.length ? `לפתוח את העוזר החכם, ${cnt(al.list.length, 'הודעה חדשה אחת', 'הודעות חדשות')}` : 'לפתוח את העוזר החכם'); } };
+  function tipHide() { if (al.tip) { al.tip.remove(); al.tip = null; } }
+  function tipShow() {
+    if (!al.list.length || pop.on || pop.btn.hidden || al.tip) return;
+    const a = al.list[0], more = al.list.length - 1, el = al.tip = document.createElement('div');
+    el.className = 'ask-tip'; el.setAttribute('role', 'status');
+    el.innerHTML = `<button type="button" class="ask-tip__go" data-asktip="open"><b>${E(a.s)}</b><span>${plain(a.t).length > 90 ? a.t.split(/\.(?= )/)[0] + '.' : a.t}</span>${more ? `<small>ועוד ${cnt(more, 'הודעה אחת', 'הודעות')}</small>` : ''}</button><button type="button" class="ask-tip__x" data-asktip="close" aria-label="לסגור">${X}</button>`;
+    document.body.append(el); pop.btn.classList.remove('is-side');
+  }
+  function alertsRead() {
+    const now = Date.now(), seen = mem.get(), k = seen.k || {};
+    for (const x of al.list) k[x.key] = now;
+    for (const x of Object.keys(k)) if (now - k[x] > 70 * 864e5) delete k[x];
+    mem.set({ ...seen, k }); al.list = []; badge(); tipHide();
+  }
+  // פותחים את העוזר: ההודעות נכנסות לשיחה, ואפשר לשאול עליהן
+  function alertsToChat() {
+    if (!al.list.length || chat.busy) return;
+    const l = al.list, over = l.filter(x => x.over), rest = l.filter(x => !x.over), one = l.length === 1;
+    const rows = one ? [] : [...rest.map(x => ({ l: x.s, s: plain(x.t) })), ...over.map(x => ({ l: x.over.c.name, s: `${abs(x.over.u)} מתוך ${abs(x.over.b)}`, v: '+' + abs(x.over.u - x.over.b), c: 'neg', href: '#/t/categories/' + x.over.c.id }))];
+    chat.list.push({ a: { head: one ? l[0].s : 'מה חשוב לדעת עכשיו', t: one ? l[0].t : over.length && rest.length ? 'אלה הדברים ששמתי לב אליהם, כולל קטגוריות שעברו את התקציב:' : over.length ? 'הקטגוריות האלה עברו את התקציב:' : 'אלה הדברים ששמתי לב אליהם:', rows, chips: [...new Set(l.flatMap(x => x.chips))].slice(0, 3), noFb: true, alert: true } });
+    if (l.some(x => /^(minus|low|card):/.test(x.key))) chat.ctx = { q: 1, kind: 'bank', base: 'כמה היה בבנק', from: iso(day0(-7)) };
+    alertsRead();
+  }
+
   // ---------- העוזר הצף: כפתור בצד בכל המסכים, שפותח חלון שיחה מעל המסך ----------
   const pop = { el: null, btn: null, on: false };
   const onAsk = () => /^#\/x\/ask/.test(location.hash);
@@ -752,17 +896,21 @@
     if (!show && pop.on) popSet(false);
     pop.btn.hidden = !show || pop.on;
     if (pop.on && !pop.el.querySelector('[data-ask-list]')) popDraw();
+    if (!show) tipHide();
+    if (show) alertCheck();
   }
   function popDraw() {
     const h = LazyApp.helpers;
-    pop.el.innerHTML = `<header><div><b>העוזר שלכם</b><small>שואלים, או רושמים הוצאה</small></div><a href="#/x/ask" aria-label="למסך מלא">למסך מלא</a><button type="button" data-ask-close aria-label="לסגור">${X}</button></header><div class="ask-pop__body"><section class="ask" data-ask-list aria-live="polite">${listHtml()}</section></div>${barHtml(h)}`;
+    pop.el.innerHTML = `<header><div><b>העוזר שלכם</b><small>שואלים, רושמים או מתקנים</small></div><a href="#/x/ask" aria-label="למסך מלא">למסך מלא</a><button type="button" data-ask-close aria-label="לסגור">${X}</button></header><div class="ask-pop__body"><section class="ask" data-ask-list aria-live="polite">${listHtml()}</section></div>${barHtml(h)}`;
   }
   const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function popSet(on) {
     if (rec.on && rec.r && rec.r.state === 'recording' && !on) rec.r.stop();
     pop.on = on; pop.el.classList.toggle('is-on', on); pop.btn.setAttribute('aria-expanded', String(on)); document.documentElement.classList.toggle('ask-lock', on && innerWidth < 700);
+    tipHide();
     if (on) {
-      popDraw(); scroll();
+      const fresh = al.list.length; alertsToChat();
+      popDraw(); if (fresh) { const b = pop.el.querySelector('.ask-pop__body'), l = b.querySelectorAll('.ask__a'); b.scrollTop = l[l.length - 1].offsetTop - 12; } else scroll();
       const h = LazyApp.helpers;
       if (h.live && !net.state) probe().then(() => { if (pop.on && smart() && !chat.busy && !chat.draft) { popDraw(); scroll(); } });
       if (innerWidth >= 700) pop.el.querySelector('[data-ask-in]').focus();
@@ -775,6 +923,13 @@
 
   document.addEventListener('submit', e => { const f = e.target.closest('[data-askfb-form]'); if (f) { e.preventDefault(); fbSend(f); } });
   document.addEventListener('click', e => {
+    const tp = e.target.closest('[data-asktip]');
+    if (tp) {
+      if (tp.dataset.asktip === 'open') popSet(true);
+      else if (tp.dataset.asktip === 'close') alertsRead();
+      else { const s = mem.get(); s.off = !s.off; mem.set(s); LazyApp.helpers.toast(s.off ? 'לא אקפיץ יותר הודעות במכשיר הזה' : 'אקפיץ הודעות כשיש משהו חשוב'); draw(); }
+      return;
+    }
     if (e.target.closest('[data-ask-close]')) { popSet(false); pop.btn.focus(); return; }
     const d = e.target.closest('[data-askd]'), f = e.target.closest('[data-askfb]');
     if (d) { draftDo(d); return; }

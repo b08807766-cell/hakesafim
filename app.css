@@ -1256,3 +1256,33 @@ textarea.nx-in { height: auto; padding: 12px 16px; border-radius: 18px; resize: 
 .ask__why input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .ask__why input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .ask__fb > input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+
+/* תיקון תנועה דרך העוזר */
+.ask__chg { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.ask__chg li { display: grid; gap: 2px; }
+.ask__chg small { font-size: 14px; color: var(--muted); }
+.ask__chg span { font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.ask__chg s { color: var(--muted); }
+.ask__chg i { font-style: normal; font-size: 14px; color: var(--muted); }
+.ask__chg b { font-weight: 800; }
+.ask__draft .ask__rows em { font-size: 16px; }
+.ask__picks { display: grid; gap: 8px; margin-top: 12px; }
+.ask__pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; border: 1.5px solid var(--line-strong, var(--line)); border-radius: 14px; background: var(--bg); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ask__pick:hover, .ask__pick:focus-visible { border-color: var(--accent); }
+.ask__pick span { min-width: 0; display: grid; }
+.ask__pick span b { font-size: 16px; overflow-wrap: anywhere; }
+.ask__pick small { font-size: 14px; color: var(--muted); }
+.ask__pick em { flex: none; font-style: normal; font-weight: 800; font-size: 16px; }
+
+/* הודעה חשובה מהעוזר */
+.ask-fab[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; top: -5px; left: -5px; min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid var(--bg); border-radius: 999px; background: var(--c-red); color: #fff; font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; }
+.ask-tip { position: fixed; z-index: 33; right: 10px; bottom: calc(142px + env(safe-area-inset-bottom)); display: flex; align-items: flex-start; width: min(300px, calc(100vw - 32px)); border: 1.5px solid var(--accent); border-radius: 18px 18px 4px 18px; background: var(--surface-solid, var(--bg)); color: var(--text); box-shadow: 0 14px 34px rgb(0 0 0 / .24); animation: ask-tip .28s ease; }
+.ask-tip__go { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 13px 16px 13px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ask-tip__go b { font-size: 17px; line-height: 1.3; }
+.ask-tip__go span { font-size: 16px; line-height: 1.45; }
+.ask-tip__go small { font-size: 14px; font-weight: 700; color: var(--accent); }
+.ask-tip__x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.ask-tip__x svg { width: 20px; height: 20px; }
+@keyframes ask-tip { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+@media (min-width: 900px) { .ask-tip { right: 256px; bottom: 92px; } }
+@media (prefers-reduced-motion: reduce) { .ask-tip { animation: none; } }
