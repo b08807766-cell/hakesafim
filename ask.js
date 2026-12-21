@@ -256,9 +256,11 @@
     const buy = has(/ ו?(?:לקנות|לרכוש|להזמין|להרשות|נקנה|אקנה|להחליף|לטוס|לנסוע) |מספיק כסף ל|יש לי כסף ל|יש לנו כסף ל/) || (has(/אפשר|יכול|מותר|כדאי/) && has(/להוציא|לשלם/) && priceOf(q, t) > 0);
 
     if (!q.trim()) return miss();
+    const add = addLocal(q, h, t);
+    if (add) return add;
     if (has(/^ (?:היי|הי|שלום|אהלן|בוקר טוב|ערב טוב|מה נשמע|מה שלומך)[א-ת ]{0,12} $/)) return { t: 'שלום! אפשר לשאול אותי על הכסף שלכם. לדוגמה:', chips: EX };
     if (has(/^ (?:תודה|מעולה|יופי|אחלה|סבבה|פצצה)[א-ת ]{0,10} $/)) return { t: 'בשמחה. יש עוד שאלה?' };
-    if (has(/מה אתה (?:יודע|יכול)|מה אפשר לשאול|^ עזרה $|דוגמאות| מי אתה /)) return { t: 'אני יודע לענות על קניות, יתרה בבנק, תנועות, קטגוריות, חנויות, תקציב, מעשר, חובות וחגים. לדוגמה:', chips: [...EX, 'כמה נשאר לסופר?', 'מתי נכנסה המשכורת?', 'כמה מעשר נשאר?', 'מי חייב לנו?'] };
+    if (has(/מה אתה (?:יודע|יכול)|מה אפשר לשאול|^ עזרה $|דוגמאות| מי אתה /)) return { t: 'אני יודע לענות על קניות, יתרה בבנק, תנועות, קטגוריות, חנויות, תקציב, מעשר, חובות וחגים. לדוגמה:', chips: [...EX, 'כמה נשאר לסופר?', 'מתי נכנסה המשכורת?', 'כמה מעשר נשאר?', 'מי חייב לנו?', 'הוצאתי 20 שקל על מאפייה'] };
 
     // המשך של שאלה קודמת
     const qf = q.replace(/^ (?:ומה עם|מה עם|ומה|וכמה|ואם) /, ' ').replace(/^ ו(?=[א-ת])/, ' '), tf = when(qf);
@@ -442,6 +444,58 @@
   }
 
   const alt = x => String(x || '').split('|').map(v => norm(v).trim().toLowerCase()).filter(Boolean);
+  // הוספת תנועה: הבוט רק מכין טיוטה. שום דבר לא נשמר עד שלוחצים "לשמור"
+  const drafts = {};
+  function draft(h, a) {
+    const amount = Math.round(num(a.amount) * 100) / 100, kind = a.kind === 'הכנסה' ? 'הכנסה' : 'הוצאה', desc = String(a.desc || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!(amount > 0) || !desc) return null;
+    const pool = (h.rows.categories || []).filter(c => (c.group === 'הכנסות') === (kind === 'הכנסה')), n = x => norm(x).trim(), cn = n(a.category || '');
+    const cat = (cn && pool.find(c => n(c.name) === cn)) || pool.map(c => [c, String(c.keywords || '').split(/[,،\n]/).map(w => n(w)).filter(w => w.length > 1 && (' ' + n(desc) + ' ').includes(' ' + w + ' ')).sort((x, y) => y.length - x.length)[0]]).filter(x => x[1]).sort((x, y) => y[1].length - x[1].length).map(x => x[0])[0] || (cn && pool.find(c => n(c.name).includes(cn) || cn.includes(n(c.name)))) || (() => { const w = who(norm(desc), null, h, kind === 'הכנסה' ? 'inc' : 'exp'); return w && w.cats && w.cats.length === 1 ? w.cats[0] : null; })();
+    const today = iso(day0()), date = D8.test(a.date || '') && !isNaN(new Date(a.date)) ? a.date : today, near = x => Math.abs(new Date(x) - new Date(date)) <= 3 * 864e5;
+    const dup = (h.rows.tx || []).find(r => (r.kind === 'הכנסה') === (kind === 'הכנסה') && Math.abs(num(r.amount) - amount) < 0.01 && near(dOf(r)));
+    const id = 'd' + Date.now().toString(36) + Object.keys(drafts).length;
+    return drafts[id] = { id, state: 'open', cat: cat ? cat.name : '', dup: dup ? { t: title(dup), d: dOf(dup) } : null, row: { kind, amount, desc, date, source: 'ידני', count: 'רגיל', ...(cat ? { category: cat.id } : {}), ...(a.who === 'אשתי' || a.who === 'אני' ? { who: a.who } : {}), ...(a.note ? { notes: String(a.note).slice(0, 200) } : {}) } };
+  }
+  const first = d => norm(d.row.desc).trim().split(' ')[0];
+  const draftsAnswer = l => ({ t: l.length > 1 ? 'הכנתי את התנועות. לשמור אותן?' : `הכנתי את ה${l[0].row.kind}. לשמור?`, drafts: l, noFb: true });
+  const draftText = d => `${d.row.kind}: ${d.row.desc}, ${R0(d.row.amount)} ₪, ${d.cat || 'בלי קטגוריה'}, ${d.row.date}, ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל', edit: 'נפתח לעריכה' }[d.state]}`;
+  function draftHtml(d, i) {
+    const r = d.row, inc = r.kind === 'הכנסה', p = new URLSearchParams({ kind: r.kind, amount: r.amount, desc: r.desc, date: r.date, ...(r.category ? { category: r.category } : {}), ...(r.who ? { who: r.who } : {}), ...(r.notes ? { notes: r.notes } : {}) });
+    return `<div class="ask__draft ask__draft--${d.state}"><div class="ask__dtop"><span><b>${E(r.desc)}</b><small>${E(d.cat || 'בלי קטגוריה, יחכה במיון המהיר')} · ${dayName(r.date)}, ${dm(r.date)}${r.who ? ' · ' + E(r.who) : ''}</small></span><em class="${inc ? 'pos' : ''} ltr">${inc ? '+' : '−'}${abs(r.amount).replace(/[\d,]+(?=\u2069)/, r.amount.toLocaleString('en-US'))}</em></div>
+      ${d.state === 'open' ? `${d.dup ? `<p class="ask__warn">שימו לב: כבר רשומה תנועה באותו סכום, "${E(d.dup.t)}" מ-${dm(d.dup.d)}. אולי זו אותה תנועה.</p>` : inc || i ? '' : '<p class="ask__tip">שילמתם בכרטיס או מהבנק? אין צורך לשמור, זה מגיע לבד. שומרים כאן בעיקר מזומן.</p>'}
+      <div class="ask__dbtn"><button type="button" class="btn btn--primary" data-askd="save" data-id="${d.id}">לשמור</button><a class="btn btn--ghost" href="#/t/tx/new?${E(p.toString())}" data-askd="edit" data-id="${d.id}">לערוך</a><button type="button" class="btn btn--ghost" data-askd="off" data-id="${d.id}">לבטל</button></div>`
+      : d.state === 'saved' ? `<div class="ask__dend"><b>נשמר</b><button type="button" data-askd="undo" data-id="${d.id}">לבטל את השמירה</button></div>` : `<div class="ask__dend">${d.state === 'edit' ? 'נפתח בטופס לעריכה' : 'בוטל, לא נשמר'}</div>`}</div>`;
+  }
+  async function draftDo(el) {
+    const d = drafts[el.dataset.id], h = LazyApp.helpers, act = el.dataset.askd;
+    if (!d || d.busy) return;
+    if (act === 'edit') { d.state = 'edit'; draw(); return; }
+    if (act === 'off') { d.state = 'off'; draw(); return; }
+    d.busy = true; el.disabled = true;
+    try {
+      if (act === 'save' && d.state === 'open') { const s = await h.save('tx', { ...d.row }); d.saved = s.id; d.state = 'saved'; }
+      else if (act === 'undo' && d.state === 'saved') { await h.remove('tx', d.saved); d.state = 'off'; }
+      if (!document.querySelector('.ask-pop.is-on') && !/^#\/x\/ask/.test(location.hash)) return;
+      const y = window.scrollY; h.render(); window.scrollTo(0, y);
+      h.toast(d.state === 'saved' ? 'נשמר' : 'השמירה בוטלה');
+    } catch (e) { console.error(e); h.toast('לא הצלחתי לשמור. בדקו את החיבור לאינטרנט ונסו שוב'); }
+    finally { d.busy = false; draw(); }
+  }
+  // "הוצאתי 50 שקל על מאפייה" בלי בינה מלאכותית
+  const ADD = /^ (?:(?:תוסיף|תוסיפי|הוסף|להוסיף|תרשום|תרשמי|רשום|לרשום)(?: לי| לנו)?(?: את)?(?: ה?(הוצאה|הכנסה))?(?: של)?|(הוצאתי|הוצאנו|שילמתי|שילמנו|קניתי|קנינו)|(קיבלתי|קיבלנו|נכנס לי|נכנסו לי)) /;
+  function addLocal(q, h, t) {
+    const m = ADD.exec(q), price = m && priceOf(q, t);
+    if (!m || !price || / (?:כמה|מתי|למה|האם) /.test(q)) return null;
+    const inc = m[1] === 'הכנסה' || !!m[3];
+    let d = ' ' + cut(q.slice(m[0].length - 1), t).trim() + ' ';
+    d = d.replace(/ (?:₪ ?)?ב?\d+(?:\.\d+)? ?(?:אלף )?(?:₪|שקלים|שקל|שח)?(?= )/g, ' ').replace(/ (?:₪|שקלים|שקל|שח|היום|במזומן|מזומן)(?= )/g, ' ').replace(/\s+/g, ' ').replace(/^ (?:על|עבור|בשביל|של|מאת) /, ' ').trim();
+    if (!m[2] || / על /.test(q)) d = d.replace(/^(?:על|עבור) /, '');
+    if (/שילמ/.test(m[2] || '')) d = d.replace(/^ל(?=[א-ת]{3})/, '');
+    if (inc) d = d.replace(/^מ(?=[א-ת]{3})/, '');
+    d = d.replace(/ [בלמ]$/, '').trim();
+    const x = draft(h, { amount: price, kind: inc ? 'הכנסה' : 'הוצאה', desc: d || (inc ? 'הכנסה' : 'הוצאה'), date: t && t.point ? t.from : '' });
+    return x && draftsAnswer([x]);
+  }
   const TOPIC = { maaser: 'כמה מעשר נשאר', owed_to_us: 'מי חייב לנו', fixed_payments: 'תשלומים קבועים', price_rises: 'מה התייקר', yearly_events: 'חגים', cards_this_month: 'כמה יצא בכרטיסים החודש', upcoming_card_charge: 'מתי חיוב אשראי הבא', saving_tips: 'איך אפשר לחסוך' };
   const TOOLS = {
     bank_change(a, h, seen) {
@@ -478,6 +532,16 @@
       const t = { keys: [a.month] }, p = { keys: [P.shift(a.month, -1)] }, i = total(pick(h, t, null, 'inc')), e = total(pick(h, t, null, 'exp'));
       return [`חודש ${a.month} (${P.label(a.month)}): נכנס ${R0(i)}, יצא ${R0(e)}, הפרש ${R0(i - e)}`, 'קטגוריה: יצא / תקציב / חודש קודם',
         ...(h.rows.categories || []).map(c => { const s = c.group === 'הכנסות' ? 'inc' : 'exp', w = { cats: [c] }, u = total(pick(h, t, w, s)), q = total(pick(h, p, w, s)); return u || q ? `${c.name}${s === 'inc' ? ' (הכנסה)' : ''}: ${R0(u)} / ${s === 'inc' ? '-' : R0(budOf(c)) || '-'} / ${R0(q)}` : ''; }).filter(Boolean)].join('\n');
+    },
+    add_transaction(a, h, seen) {
+      const l = (Array.isArray(a.items) ? a.items : [a]).slice(0, 8).map(x => draft(h, x || {})).filter(Boolean)
+        // תנועה זהה שכבר נשמרה מהשיחה הזו לא מוצעת שוב כשמתקנים תנועה אחרת
+        .filter((d, i, all) => all.length < 2 || !Object.values(drafts).some(o => o.state === 'saved' && o.row.desc === d.row.desc && o.row.amount === d.row.amount && o.row.date === d.row.date));
+      if (!l.length) return 'חסר סכום או תיאור. שאל את המשתמש מה חסר.';
+      // תיקון של טיוטה: הקודמת, עם אותו תיאור, מתבטלת
+      for (const o of Object.values(drafts)) if (o.state === 'open' && !l.includes(o) && !seen.drafts.includes(o) && l.some(d => first(d) === first(o))) o.state = 'off';
+      seen.drafts.push(...l);
+      return 'הוכנו טיוטות, מחכות לאישור המשתמש: ' + l.map(draftText).join('; ');
     },
     can_buy(a, h) {
       const p = Math.max(0, num(a.price)), n = Math.min(60, Math.max(0, Math.round(num(a.payments))));
@@ -534,8 +598,8 @@
     return '\n\nבדיקת היתרה לשאלה הזו כבר נעשתה, ענה לפיה ובלי כלי נוסף:\n' + TOOLS.bank_change({ from, to }, h, seen);
   }
   // שיחה עם הבינה: היא מבקשת נתונים, הכלים כאן מחזירים, עד שיש תשובה
-  async function brain(q, h, past) {
-    const seen = { list: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q }];
+  async function brain(q, h, past, hint) {
+    const seen = { list: [], drafts: [], used: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q + (hint || '') }];
     let waited = 0;
     let src = context + ' ' + messages.map(m => m.content).join(' ');
     for (let i = 0; i < 5; i++) {
@@ -546,15 +610,17 @@
       if (!calls.length) {
         const s = show(d.message.content), bad = unsure(s.text, src);
         if (!s.html) return { error: 'ai' };
-        return { ai: true, html: s.html, text: s.text, chips: s.chips, more: rowsOf(seen.list, 25), note: bad.length ? `${bad.length === 1 ? 'הסכום' : 'הסכומים'} ${bad.map(abs).join(', ')} ${bad.length === 1 ? 'חושב' : 'חושבו'} על ידי הבוט ולא ${bad.length === 1 ? 'מופיע' : 'מופיעים'} בנתונים כמו שהם. כדאי לוודא.` : '' };
+        return { ai: true, used: seen.used, html: s.html, text: s.text, chips: s.chips, more: rowsOf(seen.list, 25), note: bad.length ? `${bad.length === 1 ? 'הסכום' : 'הסכומים'} ${bad.map(abs).join(', ')} ${bad.length === 1 ? 'חושב' : 'חושבו'} על ידי הבוט ולא ${bad.length === 1 ? 'מופיע' : 'מופיעים'} בנתונים כמו שהם. כדאי לוודא.` : '' };
       }
       messages.push(d.message);
       for (const c of calls) {
         let out;
         try { const f = Object.prototype.hasOwnProperty.call(TOOLS, c.function.name) && TOOLS[c.function.name]; out = f ? f(JSON.parse(c.function.arguments || '{}') || {}, h, seen) : 'אין כלי כזה'; } catch (e) { console.error(e); out = 'שגיאה בכלי. אפשר לנסות עם פרטים אחרים.'; }
-        out = String(out).slice(0, 6000); src += ' ' + out;
+        out = String(out).slice(0, 6000); src += ' ' + out; seen.used.push(`${c.function.name} ${c.function.arguments}`.slice(0, 300));
         messages.push({ role: 'tool', tool_call_id: c.id, content: out });
       }
+      // הטיוטות מוכנות: מציגים מיד לאישור, בלי עוד פנייה לבינה
+      if (seen.drafts.length && calls.every(c => c.function.name === 'add_transaction')) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
     }
     return { error: 'ai' };
   }
@@ -563,18 +629,32 @@
 
   // השיחה נשארת בזיכרון עד שסוגרים את האפליקציה, ולא נשמרת בשום מקום
   const chat = { list: [], ctx: null, draft: '', busy: false };
-  const past = () => chat.list.filter(m => m.q || (m.a && !m.a.wait)).slice(-8).map(m => m.q ? { role: 'user', content: m.q } : { role: 'assistant', content: (m.a.text || flat(m.a)).slice(0, 900) });
+  const past = () => chat.list.filter(m => m.q || (m.a && !m.a.wait)).slice(-8).map(m => m.q ? { role: 'user', content: m.q } : { role: 'assistant', content: (m.a.drafts ? m.a.drafts.map(draftText).join('; ') : m.a.text || flat(m.a)).slice(0, 900) });
   const icon = n => LazyApp.helpers.icon(n);
   const li = r => { const tag = r.href ? 'a' : 'div'; return `<li><${tag}${r.href ? ` href="${E(r.href)}"` : ''} class="${r.c || ''}"><span><b>${E(r.l)}</b>${r.s ? `<small>${E(r.s)}</small>` : ''}</span>${r.v ? `<em class="ltr">${r.v}</em>` : ''}</${tag}></li>`; };
   const chips = l => `<div class="ask__chips">${l.map(c => `<button type="button" class="chip-btn" data-askq="${E(c)}">${E(c)}</button>`).join('')}</div>`;
+  // "התשובה לא נכונה": נשמר אצל המשפחה בטבלה ask_notes, כדי שאפשר יהיה לתקן את הבוט לפי טעויות אמיתיות
+  const WHY = ['המספר לא נכון', 'לא הבין את השאלה', 'חסר מידע'];
+  const fbHtml = m => m.a.noFb || m.a.miss ? '' : m.fb === 'done' ? `<div class="ask__fbdone"><span>תודה, רשמתי את הטעות.</span>${smart() ? `<button type="button" data-askfb="retry" data-i="${chat.list.indexOf(m)}">לנסות שוב</button>` : ''}</div>`
+    : m.fb === 'open' ? `<form class="ask__fb" data-askfb-form data-i="${chat.list.indexOf(m)}"><b>מה לא נכון?</b><div>${WHY.map((w, i) => `<label class="ask__why"><input type="radio" name="why" value="${w}"${i ? '' : ' checked'}><span>${w}</span></label>`).join('')}</div><input type="text" name="said" maxlength="300" autocomplete="off" placeholder="מה התשובה הנכונה? (לא חובה)" aria-label="מה התשובה הנכונה"><div class="ask__dbtn"><button type="submit" class="btn btn--primary">לשלוח</button><button type="button" class="btn btn--ghost" data-askfb="close" data-i="${chat.list.indexOf(m)}">לסגור</button></div></form>`
+    : `<button type="button" class="ask__fbopen" data-askfb="open" data-i="${chat.list.indexOf(m)}">התשובה לא נכונה?</button>`;
+  async function fbSend(form) {
+    const i = +form.dataset.i, m = chat.list[i], h = LazyApp.helpers, fd = new FormData(form), q = (chat.list[i - 1] || {}).q || '';
+    if (!m || m.fb !== 'open') return;
+    form.querySelector('[type=submit]').disabled = true;
+    m.why = String(fd.get('why') || ''); m.said = String(fd.get('said') || '').trim();
+    try { await h.save('ask_notes', { q, before: i > 1 ? (chat.list[i - 3] || {}).q || '' : '', a: (m.a.text || flat(m.a)).slice(0, 1500), why: m.why, said: m.said, ai: !!m.a.ai, used: (m.a.used || []).join(' ; '), date: new Date().toISOString() }); m.fb = 'done'; draw(); }
+    catch (e) { console.error(e); form.querySelector('[type=submit]').disabled = false; h.toast('לא הצלחתי לשמור. נסו שוב'); }
+  }
   const bubble = (m, last) => m.q ? `<div class="ask__q">${E(m.q)}</div>` : m.a.wait ? `<div class="ask__a ask__wait"><i></i><i></i><i></i><span>בודק בנתונים שלכם</span></div>` : `<div class="ask__a ${m.a.tone ? 'ask__a--' + m.a.tone : ''}">
       ${m.a.head ? `<h3>${E(m.a.head)}</h3>` : ''}${m.a.html || `<p>${m.a.t}</p>`}
+      ${m.a.drafts ? m.a.drafts.map(draftHtml).join('') : ''}
       ${m.a.rows && m.a.rows.length ? `<ul class="ask__rows">${m.a.rows.map(li).join('')}</ul>` : ''}
       ${m.a.more && m.a.more.length ? `<details><summary>${m.a.more.length === 1 ? 'להראות את התנועה' : 'להראות את התנועות'}</summary><ul class="ask__rows">${m.a.more.map(li).join('')}</ul></details>` : ''}
       ${m.a.note ? `<small class="ask__note">${m.a.note}</small>` : ''}
-      ${m.a.link ? `<a class="ask__link" href="${E(m.a.link.href)}">${E(m.a.link.t)}</a>` : ''}</div>${last && m.a.chips && m.a.chips.length ? chips(m.a.chips) : ''}`;
+      ${m.a.link ? `<a class="ask__link" href="${E(m.a.link.href)}">${E(m.a.link.t)}</a>` : ''}${fbHtml(m)}</div>${last && m.a.chips && m.a.chips.length ? chips(m.a.chips) : ''}`;
   const listHtml = () => chat.list.length ? chat.list.map((m, i) => bubble(m, i === chat.list.length - 1)).join('')
-    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם במילים שלכם, למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}</div>${chips(EX)}`;
+    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם, או לכתוב "הוצאתי 20 שקל על מאפייה" ואכין רישום לאישור. למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}</div>${chips(EX)}`;
   LazyApp.view('ask', (params, h) => {
     const q = params && params.get && params.get('q');
     if (q) { history.replaceState(null, '', '#/x/ask'); push(q); }
@@ -582,8 +662,9 @@
     if (h.live && !net.state) probe().then(() => { if (smart() && !chat.busy && !chat.draft && document.querySelector('[data-ask-form]')) h.render(); });
     return `${h.top('שאלו אותי', 'תשובות מתוך הנתונים שלכם', '#/')}
       <section class="ask" data-ask-list aria-live="polite">${listHtml()}</section>
-      <form class="ask__bar" data-ask-form><div><input type="text" data-ask-in value="${E(chat.draft)}" placeholder="מה תרצו לדעת?" aria-label="השאלה שלכם" autocomplete="off" enterkeyhint="send" maxlength="300">${smart() && canRec() ? `<button type="button" class="ask__mic${rec.on ? ' is-on' : ''}" data-ask-mic aria-label="${rec.on ? 'לסיים ולשלוח' : 'לשאול בקול'}">${rec.on ? '' : MIC}</button>` : ''}<button type="submit" aria-label="לשלוח">${h.icon('back')}</button></div></form>`;
+      ${barHtml(h)}`;
   });
+  const barHtml = h => `<form class="ask__bar" data-ask-form><div><input type="text" data-ask-in value="${E(chat.draft)}" placeholder="שאלה, או הוצאה לרישום" aria-label="השאלה שלכם" autocomplete="off" enterkeyhint="send" maxlength="300">${smart() && canRec() ? `<button type="button" class="ask__mic${rec.on ? ' is-on' : ''}" data-ask-mic aria-label="${rec.on ? 'לסיים ולשלוח' : 'לשאול בקול'}">${rec.on ? '' : MIC}</button>` : ''}<button type="submit" aria-label="לשלוח">${h.icon('back')}</button></div></form>`;
   function local(q) {
     let a;
     try { a = answer(q, LazyApp.helpers, chat.ctx); } catch (e) { console.error(e); a = { t: 'משהו השתבש בחישוב. אפשר לנסות לשאול אחרת.' }; }
@@ -591,7 +672,7 @@
     return a;
   }
   function draw() { const box = document.querySelector('[data-ask-list]'); if (box) box.innerHTML = listHtml(); }
-  function push(q) {
+  function push(q, hint) {
     q = String(q || '').trim();
     if (!q || chat.busy) return;
     chat.draft = '';
@@ -600,7 +681,7 @@
     const before = past(), m = { a: { wait: true } };
     chat.busy = true;
     chat.list.push({ q }, m);
-    brain(q, LazyApp.helpers, before).catch(e => { console.error(e); return { error: 'net' }; }).then(r => {
+    brain(q, LazyApp.helpers, before, hint).catch(e => { console.error(e); return { error: 'net' }; }).then(r => {
       if (r.error) {
         if (/^(off|no-key|bad-key)$/.test(r.error)) net.state = 'off';
         const a = local(q);
@@ -614,7 +695,7 @@
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const rec = { on: false, r: null, t: 0 };
   const canRec = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  const micUi = on => { rec.on = on; const b = document.querySelector('[data-ask-mic]'), i = document.querySelector('[data-ask-in]'); if (b) { b.classList.toggle('is-on', on); b.innerHTML = on ? '' : MIC; b.setAttribute('aria-label', on ? 'לסיים ולשלוח' : 'לשאול בקול'); } if (i) i.placeholder = on ? 'מקשיב. לחצו לסיום' : 'מה תרצו לדעת?'; };
+  const micUi = on => { rec.on = on; const b = document.querySelector('[data-ask-mic]'), i = document.querySelector('[data-ask-in]'); if (b) { b.classList.toggle('is-on', on); b.innerHTML = on ? '' : MIC; b.setAttribute('aria-label', on ? 'לסיים ולשלוח' : 'לשאול בקול'); } if (i) i.placeholder = on ? 'מקשיב. לחצו לסיום' : 'שאלה, או הוצאה לרישום'; };
   async function mic() {
     const h = LazyApp.helpers;
     if (rec.on) { rec.r && rec.r.state === 'recording' && rec.r.stop(); return; }
@@ -642,16 +723,67 @@
     rec.t = setTimeout(() => r.state === 'recording' && r.stop(), 30000);
   }
   // מראים את השאלה האחרונה בראש המסך, והתשובה מתחתיה
-  function scroll() { const l = document.querySelectorAll('.ask__q'), el = l[l.length - 1]; if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' }); }
-  function send(q) {
+  function scroll() { const l = document.querySelectorAll('.ask__q'), el = l[l.length - 1], box = el && el.closest('.ask-pop__body'); if (box) box.scrollTo({ top: el.offsetTop - 12, behavior: 'smooth' }); else if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' }); }
+  function send(q, hint) {
     if (chat.busy) return;
-    push(q);
+    push(q, hint);
     const box = document.querySelector('[data-ask-list]'), inp = document.querySelector('[data-ask-in]');
     if (!box) return;
     box.innerHTML = listHtml();
     if (inp) inp.value = '';
     scroll();
   }
+  // ---------- העוזר הצף: כפתור בצד בכל המסכים, שפותח חלון שיחה מעל המסך ----------
+  const pop = { el: null, btn: null, on: false };
+  const onAsk = () => /^#\/x\/ask/.test(location.hash);
+  function popUi() {
+    if (!pop.el) {
+      pop.btn = document.createElement('button');
+      pop.btn.type = 'button'; pop.btn.className = 'ask-fab'; pop.btn.hidden = true; pop.btn.setAttribute('aria-label', 'לפתוח את העוזר החכם'); pop.btn.setAttribute('aria-expanded', 'false');
+      pop.btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.6-2.7A7.5 7.5 0 1 1 20 11.5z"/><path d="M12.5 7.6l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="currentColor" stroke="none"/></svg><span>עוזר AI</span>';
+      pop.el = document.createElement('section');
+      pop.el.className = 'ask-pop'; pop.el.setAttribute('role', 'dialog'); pop.el.setAttribute('aria-label', 'העוזר החכם');
+      document.body.append(pop.btn, pop.el);
+      pop.btn.addEventListener('click', () => popSet(true));
+      let y = 0;
+      window.addEventListener('scroll', () => { const n = window.scrollY; if (Math.abs(n - y) < 12) return; pop.btn.classList.toggle('is-side', n > y && n > 80); y = n; }, { passive: true });
+    }
+    const show = !!document.querySelector('#app .nav') && !onAsk();
+    if (!show && pop.on) popSet(false);
+    pop.btn.hidden = !show || pop.on;
+    if (pop.on && !pop.el.querySelector('[data-ask-list]')) popDraw();
+  }
+  function popDraw() {
+    const h = LazyApp.helpers;
+    pop.el.innerHTML = `<header><div><b>העוזר שלכם</b><small>שואלים, או רושמים הוצאה</small></div><a href="#/x/ask" aria-label="למסך מלא">למסך מלא</a><button type="button" data-ask-close aria-label="לסגור">${X}</button></header><div class="ask-pop__body"><section class="ask" data-ask-list aria-live="polite">${listHtml()}</section></div>${barHtml(h)}`;
+  }
+  const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function popSet(on) {
+    if (rec.on && rec.r && rec.r.state === 'recording' && !on) rec.r.stop();
+    pop.on = on; pop.el.classList.toggle('is-on', on); pop.btn.setAttribute('aria-expanded', String(on)); document.documentElement.classList.toggle('ask-lock', on && innerWidth < 700);
+    if (on) {
+      popDraw(); scroll();
+      const h = LazyApp.helpers;
+      if (h.live && !net.state) probe().then(() => { if (pop.on && smart() && !chat.busy && !chat.draft) { popDraw(); scroll(); } });
+      if (innerWidth >= 700) pop.el.querySelector('[data-ask-in]').focus();
+    } else { pop.el.innerHTML = ''; pop.btn.hidden = onAsk() || !document.querySelector('#app .nav'); }
+  }
+  new MutationObserver(popUi).observe(document.getElementById('app') || document.body, { childList: true });
+  window.addEventListener('hashchange', () => { if (pop.on) popSet(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop.on) { popSet(false); pop.btn.focus(); } });
+  document.addEventListener('pointerdown', e => { if (pop.on && innerWidth >= 700 && !e.target.closest('.ask-pop, .toast')) popSet(false); });
+
+  document.addEventListener('submit', e => { const f = e.target.closest('[data-askfb-form]'); if (f) { e.preventDefault(); fbSend(f); } });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-ask-close]')) { popSet(false); pop.btn.focus(); return; }
+    const d = e.target.closest('[data-askd]'), f = e.target.closest('[data-askfb]');
+    if (d) { draftDo(d); return; }
+    if (!f) return;
+    const i = +f.dataset.i, m = chat.list[i], q = (chat.list[i - 1] || {}).q;
+    if (!m) return;
+    if (f.dataset.askfb === 'retry') { m.fb = 'sent'; m.a.noFb = true; send(q, ` (התשובה הקודמת שלך הייתה לא נכונה. הבעיה: ${m.why}. ${m.said ? 'המשתמש כתב: ' + m.said + '. ' : ''}בדוק שוב בכלים מההתחלה.)`); return; }
+    m.fb = f.dataset.askfb === 'open' ? 'open' : ''; draw();
+  });
   document.addEventListener('submit', e => { if (!e.target.closest('[data-ask-form]')) return; e.preventDefault(); send(document.querySelector('[data-ask-in]').value); });
   document.addEventListener('input', e => { if (e.target.matches('[data-ask-in]')) chat.draft = e.target.value; });
   document.addEventListener('click', e => { if (e.target.closest('[data-ask-mic]')) { mic(); return; } const b = e.target.closest('[data-askq]'); if (b) send(b.dataset.askq); });
