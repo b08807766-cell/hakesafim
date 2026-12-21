@@ -178,6 +178,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
     // כל חלק בבית, לפי המזהה שלו. הסדר ומה מוצג: LazyApp.homeLayout
     const PART = {
+      ask: () => LazyApp.ask ? `<a class="ask-open" href="#/x/ask"><i>${h.icon('chat')}</i><span><b>שאלו אותי</b><small>"אפשר לקנות החודש מייבש?"</small></span>${h.icon('back', 'todo__go')}</a>` : '',
       quick: () => `<div class="qk">
         <a href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}" class="qk__main"><i>${h.icon('plus')}</i>הוצאה</a>
         <a href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}"><i>${h.icon('plus')}</i>הכנסה</a>
@@ -222,6 +223,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // נשמר במכשיר וגם בחשבון האישי (user_metadata), ולכן לא משפיע על שאר בני המשפחה
   LazyApp.homeLayout = (() => {
     const ALL = [
+      ['ask', 'chat', 'שאלו אותי', 'בוט שעונה על שאלות'],
       ['quick', 'plus', 'כפתורים מהירים', 'הוצאה, הכנסה, צילום קבלה, מעשר'],
       ['todo', 'alert', 'דורש טיפול', 'חריגות, מיון, מעשר, חייבים לנו'],
       ['advice', 'bell', 'מה כדאי לעשות עכשיו', 'עצות לפי הנתונים'],
@@ -239,7 +241,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const list = () => {
       const order = cur ? cur.order : [], hide = cur ? cur.hide || [] : [];
       const known = order.map(id => ALL.find(x => x.id === id)).filter(Boolean);
-      return [...known, ...ALL.filter(x => !known.includes(x))].map(x => ({ ...x, on: order.includes(x.id) ? !hide.includes(x.id) : !x.off }));
+      ALL.forEach((x, i) => { if (!known.includes(x)) { const p = known.indexOf(ALL[i - 1]); known.splice(i ? (p < 0 ? known.length : p + 1) : 0, 0, x); } });
+      return known.map(x => ({ ...x, on: order.includes(x.id) ? !hide.includes(x.id) : !x.off }));
     };
     const save = l => {
       cur = { order: l.map(x => x.id), hide: l.filter(x => !x.on).map(x => x.id), at: Date.now() };
@@ -1892,6 +1895,7 @@ document.addEventListener('click', async e => {
     const sec = (t, rows) => `<section class="card todo"><h3>${t}</h3><ul>${rows.join('')}</ul></section>`;
     return `${h.top('עוד')}
       ${sec('מעקב', [
+        ...(LazyApp.ask ? [r('#/x/ask', 'chat', 'שאלו אותי', 'תשובות על קניות, יתרה ותנועות')] : []),
         r('#/x/summary', 'file', 'סיכום חודשי', `החודש הקודם, ${esc(P.label(P.shift(k, -1)))}`),
         r('#/x/subs', 'rows', 'תשלומים קבועים', 'מנויים, ביטוחים ועוד, לחודש', fmt(subs.reduce((a, x) => a + x.month, 0))),
         r('#/x/budget-plan', 'board', 'עדכון התקציב', 'הצעה לפי מה שיוצא באמת')

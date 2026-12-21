@@ -1,7 +1,7 @@
 // שומר את קבצי המערכת בטלפון, כדי שהיא תיפתח מהר גם עם קליטה חלשה.
 // הנתונים עצמם תמיד מגיעים מהענן.
-const CACHE = 'hakesafim-v60';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'noir.css', 'glass.css', 'icon.svg', 'icon-192.png', 'icon-180.png', 'manifest.webmanifest'];
+const CACHE = 'hakesafim-v61';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'ask.js', 'noir.css', 'glass.css', 'icon.svg', 'icon-192.png', 'icon-180.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   // כל קובץ בנפרד: אם קובץ אחד חסר, השאר עדיין נשמרים והגרסה החדשה נכנסת
