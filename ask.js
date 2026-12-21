@@ -146,25 +146,17 @@
   // באותם ימים (ממחר ועד סוף החודש) בכל אחד מ-3 החודשים הקודמים. לפי תאריך התנועה, כי זה הכסף שבבנק
   function outlook(h) {
     const f = LazyApp.forecast(h), b = bankOf(h), s = l => l.reduce((a, x) => a + x.amount, 0), cur = P.now(), left = Math.max(1, f.dT - f.dE);
-    const cat = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c])), FIX = ['הוצאות קבועות', 'מעשרות וצדקה'];
-    const wins = [1, 2, 3].map(n => { const r = P.range(P.shift(cur, -n)), a = new Date(r.from); a.setHours(12); a.setDate(a.getDate() + f.dE); return { from: iso(a), to: iso(r.to), inc: {}, fix: {}, soft: 0, n: 0 }; });
+    const cat = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c]));
+    const wins = [1, 2, 3].map(n => { const r = P.range(P.shift(cur, -n)), a = new Date(r.from); a.setHours(12); a.setDate(a.getDate() + f.dE); return { from: iso(a), to: iso(r.to), inc: {}, n: 0 }; });
     for (const r of h.rows.tx || []) {
-      if (!LazyApp.counted(r)) continue;
-      const w = wins.find(x => dOf(r) >= x.from && dOf(r) <= x.to), a = num(r.amount), c = cat[r.category];
+      const w = LazyApp.counted(r) && wins.find(x => dOf(r) >= x.from && dOf(r) <= x.to);
       if (!w) continue;
       w.n++;
-      if (r.kind === 'הכנסה') { if (c) w.inc[c.id] = (w.inc[c.id] || 0) + a; } else if (c && FIX.includes(c.group)) w.fix[c.id] = (w.fix[c.id] || 0) + a; else if (a < 800) w.soft += a; // קנייה גדולה חד-פעמית לא נחשבת כהרגל
+      if (r.kind === 'הכנסה' && cat[r.category]) w.inc[r.category] = (w.inc[r.category] || 0) + num(r.amount);
     }
-    const W = wins.filter(x => x.n), nm = id => (cat[id] || {}).name || '';
-    let inn = f.incMiss, fix = f.fixMiss, varr = f.remVar;
-    if (W.length >= 2) {
-      const ids = k => [...new Set(W.flatMap(x => Object.keys(x[k])))], vals = (k, id) => W.map(x => x[k][id] || 0);
-      // הכנסה: רק אם הגיעה גם בחודש שעבר וגם בעוד חודש, ולפי הסכום הנמוך. הוצאה קבועה: לפי הממוצע
-      if (b) inn = ids('inc').map(id => ({ name: nm(id), v: vals('inc', id) })).filter(x => x.v[0] > 0 && x.v.filter(v => v > 0).length >= 2).map(x => ({ name: x.name, amount: Math.min(...x.v.filter(v => v > 0)) }));
-      const seen = ids('fix').map(id => ({ name: nm(id), v: vals('fix', id) })).filter(x => x.v.filter(v => v > 0).length >= 2).map(x => ({ name: x.name, amount: x.v.reduce((a, v) => a + v, 0) / W.length }));
-      fix = [...seen, ...f.fixMiss.filter(x => !seen.some(y => y.name === x.name))];
-      varr = W.reduce((a, x) => a + x.soft, 0) / W.length;
-    }
+    const W = wins.filter(x => x.n), fix = f.fixMiss, varr = f.remVar;
+    // הכנסה: רק אם הגיעה באותם ימים גם בחודש שעבר וגם בעוד חודש, ולפי הסכום הנמוך
+    const inn = b && W.length >= 2 ? [...new Set(W.flatMap(x => Object.keys(x.inc)))].map(id => ({ name: cat[id].name, v: W.map(x => x.inc[id] || 0) })).filter(x => x.v[0] > 0 && x.v.filter(v => v > 0).length >= 2).map(x => ({ name: x.name, amount: Math.min(...x.v.filter(v => v > 0)) })) : f.incMiss;
     const up = b ? upcoming(h, P.range(cur).to).reduce((a, x) => a + x.sum, 0) : 0, fixed = s(fix) + up;
     return { f, b, inn: s(inn), inL: inn, fixL: fix, fixed, varr, end: (b ? b.amount : f.income - f.spent) + s(inn) - fixed - varr, left };
   }
@@ -174,7 +166,7 @@
     o.fixed > 0.5 && { l: 'עוד צפוי לרדת', s: o.fixL.map(x => x.name).join(', ') || 'אשראי', v: '−' + abs(o.fixed) },
     o.varr > 0.5 && { l: 'קניות ושוטף', s: `${cnt(o.left, 'יום אחד', 'ימים')}, לפי 3 החודשים הקודמים`, v: '−' + abs(o.varr) }
   ].filter(Boolean);
-  const why = o => `זו הערכה, לפי מה שבאמת נכנס ויצא בסוף כל אחד מ-3 החודשים הקודמים.${o.b && Math.abs(o.end - o.f.end) > 200 ? ` במסך הבית מופיע צפי אחר, ${F(o.f.end)}, כי שם החישוב הוא לפי קצב כללי.` : ''}`;
+  const why = o => `זו הערכה, לפי מה שבאמת נכנס ויצא בסוף כל אחד מ-3 החודשים הקודמים.${o.b && Math.abs(o.end - o.f.end) > 200 ? ` במסך הבית מופיע צפי אחר, ${F(o.f.end)}, כי שם סופרים רק הכנסות והוצאות של החודש, וכאן את הכסף שבאמת בבנק.` : ''}`;
 
   const ALF = { שלושת: 3, ארבעת: 4, חמשת: 5, ששת: 6, שבעת: 7, שמונת: 8, תשעת: 9, עשרת: 10 };
   const PAYS = / ב? ?(\d+|[א-ת]+) תשלומים /;

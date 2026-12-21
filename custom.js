@@ -2116,7 +2116,8 @@ document.addEventListener('submit', async e => {
     return { out, grp };
   }
 
-  // אותו חישוב כמו במייל: מה שכבר היה, קבועים שעוד לא הגיעו, ומשתנות לפי הקצב
+  // אותו חישוב כמו במייל (summary.ts, forecastMonth), משנים בשני המקומות: מה שכבר היה, קבועים שעוד לא הגיעו,
+  // וקניות ושוטף לפי מה שיצא באמת מאותו יום ועד סוף החודש ב-3 החודשים הקודמים
   LazyApp.forecast = h => {
     const cur = P.now(), prev = [1, 2, 3].map(n => P.shift(cur, -n));
     const { dT, from } = range(cur);
@@ -2130,14 +2131,27 @@ document.addEventListener('submit', async e => {
       for (const c of ids) {
         if (!ok(c) || (now[side][c] || 0) > 0) continue;
         const vals = prev.map(k => out[k][side][c] || 0).filter(v => v > 0);
-        if (vals.length >= 2) l.push({ name: nm[c] || '', amount: vals.reduce((a, v) => a + v, 0) / vals.length });
+        if (vals.length >= 2) l.push({ id: c, name: nm[c] || '', amount: vals.reduce((a, v) => a + v, 0) / vals.length });
       }
       return l;
     };
-    const incMiss = missing('inc', () => true), fixMiss = missing('exp', c => FIX.includes(grp[c]));
-    const prevRate = prev.reduce((a, k) => a + out[k].V, 0) / prev.length / dT;
-    const rate = dE < 7 ? prevRate : ((now.V - now.big) / dE + prevRate) / 2; // קנייה גדולה חד-פעמית (800 ומעלה) לא נחשבת בקצב
-    const remVar = rate * Math.max(0, dT - dE);
+    const tail = {};
+    for (const k of prev) { const a = P.range(k).from; a.setHours(12); a.setDate(a.getDate() + dE); tail[k] = { n: 0, soft: 0, fix: {}, from: a.toLocaleDateString('sv-SE') }; }
+    for (const r of h.rows.tx || []) {
+      const t = LazyApp.counted(r) && tail[P.txKey(r)];
+      if (!t) continue;
+      t.n++;
+      const a = num(r.amount), c = r.category || '';
+      if (r.kind === 'הכנסה' || String(r.date || r.created_at || '').slice(0, 10) < t.from) continue;
+      if (c && FIX.includes(grp[c])) t.fix[c] = (t.fix[c] || 0) + a; else if (a < 800) t.soft += a; // קנייה גדולה חד-פעמית לא נחשבת כהרגל
+    }
+    const T = prev.filter(k => tail[k].n), avg = v => v.reduce((a, x) => a + x, 0) / Math.max(1, v.length);
+    // קבועות שיורדות גם בהמשך החודש (קופת חולים, ביטוח): לא יותר ממה שחסר עד הסכום החודשי הרגיל, כדי לא לספור פעמיים
+    const late = [...new Set(T.flatMap(k => Object.keys(tail[k].fix)))].filter(c => T.filter(k => tail[k].fix[c] > 0).length >= 2)
+      .map(c => ({ id: c, name: nm[c] || '', amount: Math.min(avg(T.map(k => tail[k].fix[c] || 0)), Math.max(0, avg(T.map(k => out[k].exp[c] || 0)) - (now.exp[c] || 0))) }));
+    const incMiss = missing('inc', () => true);
+    const fixMiss = [...missing('exp', c => FIX.includes(grp[c])), ...late.filter(x => x.amount >= 1 && (now.exp[x.id] || 0) > 0)];
+    const remVar = dT > dE ? avg(T.map(k => tail[k].soft)) : 0;
     const sum = l => l.reduce((a, x) => a + x.amount, 0);
     return { end: now.I + sum(incMiss) - now.E - sum(fixMiss) - remVar, income: now.I, spent: now.E, incMiss, fixMiss, remVar, dE, dT, hasHistory: prev.some(k => out[k].E > 0) };
   };
@@ -2151,7 +2165,7 @@ document.addEventListener('submit', async e => {
   const room = f.income + sumA(f.incMiss) - f.spent - sumA(f.fixMiss), pace = f.remVar / left;
   const goal = +d.goal || 0, aim = room > goal ? goal : 0; // אם היעד כבר לא אפשרי, לפחות לא להיכנס למינוס
   if (f.end < goal) tips.push(room > 0
-    ? { k: 'day', title: `עד ${fmt(Math.floor((room - aim) / left / 5) * 5)} ליום`, text: `זה מה שאפשר להוציא על קניות ושוטף עד סוף החודש, ${aim ? `כדי לחסוך ${fmt(aim)}` : 'בלי להיכנס למינוס'}. לפי הקצב עכשיו זה ${fmt(pace)} ליום.` }
+    ? { k: 'day', title: `עד ${fmt(Math.floor((room - aim) / left / 5) * 5)} ליום`, text: `זה מה שאפשר להוציא על קניות ושוטף עד סוף החודש, ${aim ? `כדי לחסוך ${fmt(aim)}` : 'בלי להיכנס למינוס'}. בדרך כלל יוצאים לכם בימים האלה ${fmt(pace)} ליום.` }
     : { k: 'day', title: 'רק מה שהכרחי עד סוף החודש', text: `כבר עכשיו חסרים ${fmt(room)} לחודש הזה. כדאי לדחות לחודש הבא כל קנייה שיכולה לחכות.` });
   // 2. קטגוריות שיצא בהן יותר מהתקציב, או מהרגיל אם אין תקציב
   const over = [];
@@ -2220,7 +2234,7 @@ document.addEventListener('submit', async e => {
         ${f.fixMiss.map(x => li(`עוד צפוי לרדת: ${h.esc(x.name)}`, x.amount, '−')).join('')}
         ${li(`קניות ושוטף עד סוף החודש (${f.dT - f.dE} ימים)`, f.remVar, '−')}
       </ul>
-      <p class="muted">הקצב מחושב חצי מהחודש הזה וחצי מ-3 החודשים הקודמים, בלי קניות גדולות חד-פעמיות מהחודש. זה צפי, לא מספר מדויק.</p></div>`;
+      <p class="muted">קניות ושוטף מחושבים לפי מה שיצא באמת באותם ימים ב-3 החודשים הקודמים, בלי קניות גדולות של 800 ₪ ומעלה. זה צפי, לא מספר מדויק.</p></div>`;
   };
 
   // מסך "תקציב בלחיצה אחת": ממוצע של 3 החודשים הקודמים לכל קטגוריה, מעוגל למעלה ל-50
