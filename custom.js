@@ -1892,28 +1892,33 @@ document.addEventListener('click', async e => {
     const assets = (h.rows.assets || []).reduce((a, x) => a + num(x.value), 0);
     const subs = LazyApp.subs(h).filter(x => (h.settings.sub_marks || {})[x.key] !== 'hide');
     const r = (href, icon, title, sub, val, cls) => `<li><a class="todo__r ${cls || ''}" href="${href}"><i>${h.icon(icon)}</i><span><b>${title}</b><small>${sub}</small></span>${val ? `<em class="ltr">${val}</em>` : ''}${h.icon('back', 'todo__go')}</a></li>`;
-    const sec = (t, rows) => `<section class="card todo"><h3>${t}</h3><ul>${rows.join('')}</ul></section>`;
+    const d = per(h, k);
+    const six = last6(h, k).map((x, j) => ({ ...x, on: j === 5 }));
+    const budget = cats.filter(c => c.group !== 'הכנסות').reduce((a, c) => a + (num(c.target) || num(c.now)), 0);
+    const tile = (href, icon, title, big, sub, word) => `<a class="v2-box" href="${href}"><span class="v2-box__ic">${h.icon(icon)}</span><b class="v2-box__t">${title}</b><b class="v2-box__n ${word ? 'v2-box__n--word' : 'ltr'}">${big}</b><small>${sub}</small></a>`;
+    const debtPay = debts.reduce((a, x) => a + num(x.payment) * (x.currency === 'דולר' ? 3.6 : 1), 0);
+    const nAssets = (h.rows.assets || []).length;
     return `${h.top('עוד')}
-      ${sec('מעקב', [
+      <div class="v2-boxes v2-boxes--more">
+        <a class="v2-box v2-box--big" href="#/x/reports"><span class="v2-box__ic">${h.icon('chart')}</span>
+          <b class="v2-box__t">דוחות</b><b class="v2-box__n ltr ${d.left < 0 ? 'neg' : ''}">${sfmt(d.left)}</b><small>${d.left < 0 ? 'החודש במינוס' : 'החודש בפלוס'}: <span class="nw">נכנס ${fmt(d.inc)},</span> <span class="nw">יצא ${fmt(d.exp)}</span></small>
+          ${chart(six)}</a>
+        ${tile('#/x/budget', 'list', 'התקציב החודשי', budget ? fmt(Math.abs(budget - d.exp)) : 'עוד אין', budget ? (d.exp > budget ? '<em>מעל התקציב</em>' : `נשאר מתוך <span class="nw">${fmt(budget)}</span>`) : 'אפשר להגדיר בלחיצה', !budget)}
+        ${tile('#/x/maaser', 'coins', 'מעשר', fmt(Math.abs(mz)), mz > 0.5 ? '<em>נשאר להפריש</em>' : mz < -0.5 ? 'יתרת זכות' : 'הכל מופרש')}
+        ${tile('#/x/subs', 'rows', 'תשלומים קבועים', fmt(subs.reduce((a, x) => a + x.month, 0)), 'מנויים וביטוחים, לחודש')}
+        ${tile('#/x/summary', 'file', 'סיכום חודשי', esc(P.label(P.shift(k, -1))), 'החודש הקודם במבט אחד', true)}
+        ${tile('#/x/owed', 'users', 'חייבים לנו', owed ? fmt(owed) : 'אין', owed ? 'עוד לא חזר אלינו' : 'אין חובות פתוחים', !owed)}
+        ${tile('#/t/debts', 'wallet', 'חובות והלוואות', debts.length ? fmt(debtPay) : 'אין', debts.length ? `החזר לחודש, ${debts.length} פתוחים` : 'אין חובות פתוחים', !debts.length)}
+        ${tile('#/t/yearly', 'calendar', 'מעגל השנה', yearly[0] ? esc(yearly[0].name || '') : 'אין קרובים', yearly[0] ? `ב-${yearly[0].when.split('-').reverse().map(Number).slice(0, 2).join('/')}` : 'חגים והוצאות שנתיות', true)}
+        ${tile('#/t/assets', 'star', 'נכסים וחסכונות', assets ? fmt(assets) : 'עוד אין', nAssets ? `${nAssets} נכסים` : 'אפשר להוסיף בלחיצה', !assets)}
+      </div>
+      <section class="card todo"><h3>ניהול</h3><ul>${[
         ...(LazyApp.ask ? [r('#/x/ask', 'chat', 'שאלו אותי', 'תשובות על קניות, יתרה ותנועות')] : []),
-        r('#/x/summary', 'file', 'סיכום חודשי', `החודש הקודם, ${esc(P.label(P.shift(k, -1)))}`),
-        r('#/x/subs', 'rows', 'תשלומים קבועים', 'מנויים, ביטוחים ועוד, לחודש', fmt(subs.reduce((a, x) => a + x.month, 0))),
-        r('#/x/budget-plan', 'board', 'עדכון התקציב', 'הצעה לפי מה שיוצא באמת')
-      ])}
-      ${sec('מעשר וחובות', [
-        r('#/x/maaser', 'coins', 'מעשר', mz > 0.5 ? 'נשאר להפריש' : mz < -0.5 ? 'יתרת זכות' : 'הכל מופרש', fmt(Math.abs(mz))),
-        r('#/x/owed', 'wallet', 'חייבים לנו', owed ? 'עוד לא חזר אלינו' : 'אין חובות פתוחים', owed ? fmt(owed) : ''),
-        r('#/t/debts', 'file', 'חובות והלוואות', debts.length ? `${debts.length} פתוחים, החזר לחודש` : 'אין חובות פתוחים', debts.length ? fmt(debts.reduce((a, x) => a + num(x.payment) * (x.currency === 'דולר' ? 3.6 : 1), 0)) : '')
-      ])}
-      ${sec('תכנון', [
-        r('#/t/yearly', 'calendar', 'מעגל השנה', yearly[0] ? `הבא: ${esc(yearly[0].name || '')}` : 'חגים והוצאות שנתיות'),
-        r('#/t/assets', 'star', 'נכסים וחסכונות', `${(h.rows.assets || []).length || 'עוד אין'} נכסים`, assets ? fmt(assets) : '')
-      ])}
-      ${sec('ניהול', [
-        r('#/t/categories', 'list', 'קטגוריות', `${cats.length} קטגוריות, עריכה ויעדים`),
+        r('#/t/categories', 'board', 'קטגוריות', `${cats.length} קטגוריות, עריכה ויעדים`),
+        r('#/x/budget-plan', 'edit', 'עדכון התקציב', 'הצעה לפי מה שיוצא באמת'),
         r('#/x/home-edit', 'home', 'סידור מסך הבית', 'מה מוצג ובאיזה סדר'),
         r('#/settings', 'settings', 'הגדרות', 'משפחה, בנק, קו טלפוני, סגנון וסיסמה')
-      ])}`;
+      ].join('')}</ul></section>`;
   });
 
   document.addEventListener('change', e => { if (e.target.matches('[data-rp-per]')) { ui.per = e.target.value; h0.render(); } });
