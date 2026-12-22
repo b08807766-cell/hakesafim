@@ -56,6 +56,7 @@
       return m[1] ? R(a, T, `מאז ${dm(a)}`, m[0]) : pt(a, `${m[0].trim()} (${dayName(a)}, ${dm(a)})`, m[0]);
     }
     // שבוע
+    if ((m = / (?:מאז |מ)ה?שבוע (?:שעבר|הקודם|קודם) /.exec(q))) return R(iso(day0(-7)), T, `מאז ${dm(iso(day0(-7)))}`, m[0]);
     if ((m = / [בשל]*ה?שבוע (?:שעבר|הקודם|קודם) /.exec(q))) return R(iso(day0(-wd - 7)), iso(day0(-wd - 1)), 'בשבוע שעבר', m[0]);
     if ((m = / ב?ה?שבוע האחרון /.exec(q))) return R(iso(day0(-6)), T, 'ב-7 הימים האחרונים', m[0]);
     if ((m = / ב?ה?שבועיים האחרונים /.exec(q))) return R(iso(day0(-13)), T, 'בשבועיים האחרונים', m[0]);
@@ -330,10 +331,10 @@
       if (!B) return { t: 'הבנק עוד לא מחובר, אז אני לא רואה יתרה.', link: { href: '#/settings', t: 'להגדרות' } };
       const days = B.days || {}, first = Object.keys(days).sort()[0], neg = v => v < 0 ? 'neg' : '';
       if (has(/הכי נמוכ|הכי גבוה|מינימום|מקסימום|שיא/) || (has(/מינוס/) && has(/היינו|היה|היתה|הייתה|היו|ימים/) && !(t && t.point))) {
-        const tt = t || month, l = Object.entries(days).filter(([d]) => d >= tt.from && d <= tt.to).sort((a, b) => a[1] - b[1]);
+        const tt = t || { from: first, to: iso(day0()), label: `מאז ${dm(first)}` }, l = Object.entries(days).filter(([d]) => d >= tt.from && d <= tt.to).sort((a, b) => a[1] - b[1]);
         if (!l.length) return { t: `אין לי יתרות שמורות ${tt.label}.` };
         const lo = l[0], hi = l[l.length - 1], n = l.filter(x => x[1] < 0).length;
-        return { t: has(/במינוס/) ? (n ? `${cap(tt)} החשבון היה במינוס ${cnt(n, 'יום אחד', 'ימים')}.` : `${cap(tt)} החשבון לא היה במינוס.`) : `${cap(tt)}: הכי נמוך ${F(lo[1])}, הכי גבוה ${F(hi[1])}.`, rows: [{ l: 'הכי נמוך', s: `${dayName(lo[0])}, ${dm(lo[0])}`, v: F(lo[1]), c: neg(lo[1]) }, { l: 'הכי גבוה', s: `${dayName(hi[0])}, ${dm(hi[0])}`, v: F(hi[1]) }, { l: 'עכשיו', v: F(B.amount) }], note: 'לפי היתרה בסוף כל יום.' };
+        return { t: has(/במינוס/) ? (n ? `${cap(tt)} החשבון היה במינוס ${cnt(n, 'יום אחד', 'ימים')}.` : `${cap(tt)} החשבון לא היה במינוס.`) : has(/הכי גבוה|מקסימום|שיא/) && !has(/הכי נמוכ|מינימום/) ? `${cap(tt)}, היתרה הכי גבוהה הייתה ${F(hi[1])}, ב${dayName(hi[0])}, ${dm(hi[0])}.` : has(/הכי נמוכ|מינימום/) && !has(/הכי גבוה|מקסימום|שיא/) ? `${cap(tt)}, היתרה הכי נמוכה הייתה ${F(lo[1])}, ב${dayName(lo[0])}, ${dm(lo[0])}.` : `${cap(tt)}: הכי נמוך ${F(lo[1])}, הכי גבוה ${F(hi[1])}.`, rows: [{ l: 'הכי נמוך', s: `${dayName(lo[0])}, ${dm(lo[0])}`, v: F(lo[1]), c: neg(lo[1]) }, { l: 'הכי גבוה', s: `${dayName(hi[0])}, ${dm(hi[0])}`, v: F(hi[1]) }, { l: 'עכשיו', v: F(B.amount) }], note: `לפי היתרה בסוף כל יום.${t ? '' : ` היתרות שמורות אצלי מ-${dm(first)}.`}` };
       }
       if (t && !t.next && t.from < today && (t.point || t.key !== P.now() || has(/תחילת/))) {
         const a = balAt(B, t.from), z = balAt(B, t.to);
@@ -433,10 +434,12 @@
     const k = P.now(), t = { keys: [k] }, r = P.range(k), b = bankOf(h), o = outlook(h), g = num(h.settings.save_goal), now = new Date();
     const cats = (h.rows.categories || []).filter(c => EXP.includes(c.group)), inc = (h.rows.categories || []).filter(c => c.group === 'הכנסות');
     const days = b ? Array.from({ length: 10 }, (_, i) => { const d = iso(day0(i - 9)), v = balAt(b, d); return v && `${dm(d)}: ${R0(v.v)}`; }).filter(Boolean) : [];
+    const ds = (h.rows.tx || []).map(dOf).filter(d => D8.test(d)).sort();
     return [
+      ds.length ? `תנועות שמורות מ-${ds[0]}. הנתונים כאן למטה הם על החודש הנוכחי בלבד. לכל תקופה אחרת צריך כלי.` : 'אין תנועות.',
       `היום: ${iso(day0())}, ${dayName(iso(day0()))}, שעה ${now.toTimeString().slice(0, 5)}. שבוע מתחיל ביום ראשון.`,
       `חודש התקציב הנוכחי: ${k}, מ-${iso(r.from)} עד ${iso(r.to)}. כל חודש תקציב מתחיל ב-${P.start()} לחודש ונקרא על שם החודש שבו התחיל.`,
-      b ? `בבנק עכשיו: ${R0(b.amount)}. יתרה בסוף יום: ${days.join(', ')}. היתרות שמורות מ-${Object.keys(b.days || {}).sort()[0] || 'היום'}.` : 'הבנק לא מחובר, אין יתרה.',
+      b ? `בבנק עכשיו: ${R0(b.amount)}. יתרה בסוף יום, רק 10 הימים האחרונים: ${days.join(', ')}. לכל שאלה על תקופה אחרת, על שיא, שפל או ממוצע: balance_stats.` : 'הבנק לא מחובר, אין יתרה.',
       `החודש עד עכשיו: נכנס ${R0(total(pick(h, t, null, 'inc')))}, יצא ${R0(total(pick(h, t, null, 'exp')))}.`,
       `צפי לסוף החודש: ${R0(o.end)}${b ? ' בבנק' : ''}. מורכב מ: ${lookRows(o).map(x => `${x.l}${x.s ? ` (${x.s})` : ''} ${plain(x.v)}`).join('; ')}. מותר לקניות ולשוטף עד סוף החודש: ${R0(o.end + o.varr - g)}, כלומר ${R0((o.end + o.varr - g) / o.left)} ליום ל-${o.left} ימים.`,
       `בחודש טיפוסי (6 חודשים אחרונים) נשאר: ${R0(avgLeft(h))}. יעד חיסכון חודשי: ${g || 'לא הוגדר'}.`,
@@ -446,6 +449,16 @@
   }
 
   const alt = x => String(x || '').split('|').map(v => norm(v).trim().toLowerCase()).filter(Boolean);
+  // שם עסק שלא כתוב בדיוק כמו בתנועות ("מאפיה מן הארץ"): מחפשים לפי הרצף הארוך ביותר מתוכו שכן קיים ("מן הארץ")
+  function altT(h, text) {
+    const nm = names(h), hay = [...new Set((h.rows.tx || []).map(r => norm(`${r.desc || ''} ${r.note || ''} ${r.notes || ''} ${nm[r.category] || ''}`).toLowerCase()))];
+    return alt(text).map(x => {
+      const w = x.split(' ');
+      if (w.length < 2 || hay.some(t => t.includes(x))) return x;
+      for (let n = w.length - 1; n > 0; n--) for (let i = 0; i + n <= w.length; i++) { const p = w.slice(i, i + n).join(' '); if (p.length > 3 && hay.some(t => t.includes(' ' + p))) return p; }
+      return x;
+    });
+  }
   // הוספת תנועה: הבוט רק מכין טיוטה. שום דבר לא נשמר עד שלוחצים "לשמור"
   const drafts = {};
   function draft(h, a) {
@@ -490,7 +503,7 @@
   const COUNT = ['רגיל', 'לא נספר', 'חייבים לנו', 'החזר שקיבלנו'];
   function fix(h, f, c) {
     f = f || {}; c = c || {};
-    const T = alt(f.text), nm = names(h), one = D8.test(f.date || ''), a0 = num(f.amount);
+    const T = altT(h, f.text), nm = names(h), one = D8.test(f.date || ''), a0 = num(f.amount);
     if (!T.length && !one && !a0 && !D8.test(f.from || '')) return { err: 'צריך לזהות את התנועה: שם, תאריך או סכום. שאל את המשתמש.' };
     let l = byDate((h.rows.tx || []).filter(r => (!T.length || T.some(x => norm(`${r.desc || ''} ${r.note || ''} ${r.notes || ''} ${nm[r.category] || ''}`).toLowerCase().includes(x)))
       && (!one || dOf(r) === f.date) && (one || !D8.test(f.from || '') || dOf(r) >= f.from) && (one || !D8.test(f.to || '') || dOf(r) <= f.to) && (!a0 || Math.abs(num(r.amount) - a0) < 1) && (!f.kind || !/^(הוצאה|הכנסה)$/.test(f.kind) || (r.kind === 'הכנסה') === (f.kind === 'הכנסה'))));
@@ -570,7 +583,94 @@
     return x && draftsAnswer([x]);
   }
   const TOPIC = { maaser: 'כמה מעשר נשאר', owed_to_us: 'מי חייב לנו', fixed_payments: 'תשלומים קבועים', price_rises: 'מה התייקר', yearly_events: 'חגים', cards_this_month: 'כמה יצא בכרטיסים החודש', upcoming_card_charge: 'מתי חיוב אשראי הבא', saving_tips: 'איך אפשר לחסוך' };
+  // שמות ימים וחודשים לתשובות של כלי החישוב
+  const dmy = s => dm(s) + (s.slice(0, 4) === iso(day0()).slice(0, 4) ? '' : '/' + s.slice(0, 4));
+  // שאלה קצרה של "הכי" או "ממוצע": החישוב מוצג כמו שהוא, בלי ניסוח של הבינה. כך המספר תמיד מדויק
+  const LOW = / ה?(?:הכי|מינימום|מינימלי[א-ת]*)(?: [א-ת]+)? ?(?:נמוכ|נמוך|קטנ|קטן|מעט|פחות|זול|חלש)|מינימ/, HIGH = /הכי (?:[א-ת]+ )?(?:גבוה|גדול|הרבה|יקר|חזק|טוב|עמוס)|מקסימ| ב?ה?שיא/;
+  const simple = n => wordsN(n) <= 12 && !/ (?:למה|מדוע|איך|לעומת|ביחס|אחוז|אחוזים|השווה|תשווה|השוואה|חוץ|בלי) /.test(n) && !(LOW.test(n) && HIGH.test(n));
+  const mName = k => `${MON[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
   const TOOLS = {
+    // שיא, שפל, ממוצע וספירת ימים על היתרות, תמיד על כל הטווח
+    balance_stats(a, h, seen) {
+      const b = bankOf(h);
+      if (!b) return 'הבנק לא מחובר, אין יתרות.';
+      const today = iso(day0()), D = { ...(b.days || {}), [today]: b.amount }, first = Object.keys(D).sort()[0], from = D8.test(a.from) ? a.from : first, to = D8.test(a.to) ? a.to : today;
+      const l = Object.entries(D).filter(([d]) => d >= from && d <= to).sort((x, y) => x[0].localeCompare(y[0]));
+      if (!l.length) return `אין יתרות שמורות בין ${from} ל-${to}. היתרות שמורות רק מ-${first}.`;
+      const by = [...l].sort((x, y) => x[1] - y[1]), lo = by[0], hi = by[by.length - 1], f = x => `${R0(x[1])} ב${dayName(x[0])} ${x[0]}`, g = {};
+      const out = [`היתרה הכי גבוהה: ${f(hi)}`, `היתרה הכי נמוכה: ${f(lo)}`, `ממוצע: ${R0(l.reduce((s, x) => s + x[1], 0) / l.length)}`, `ימים במינוס: ${l.filter(x => x[1] < 0).length} מתוך ${l.length}`,
+        `הטווח שנבדק: ${l[0][0]} עד ${l[l.length - 1][0]}, לפי היתרה בסוף כל יום.${from < first || !D8.test(a.from) ? ` היתרות שמורות רק מ-${first}, ולכן חובה לומר בתשובה "מאז ${dm(first)}" ולא "אי פעם".` : ''}`];
+      for (const [k, w, ok] of [['below', 'מתחת ל', (v, n) => v < n], ['above', 'מעל ', (v, n) => v > n]]) if (a[k] != null && isFinite(+a[k])) { const x = l.filter(y => ok(y[1], +a[k])); out.push(`ימים ${w}-${+a[k]}: ${x.length} מתוך ${l.length}${x.length ? `. האחרונים: ${x.slice(-12).map(y => `${dm(y[0])} (${R0(y[1])})`).join(', ')}` : ''}`); }
+      for (const x of l) { const k = P.key(new Date(x[0] + 'T12:00:00')); (g[k] = g[k] || []).push(x); }
+      if (Object.keys(g).length > 1) out.push('לפי חודש תקציב:', ...Object.entries(g).map(([k, v]) => { const s = [...v].sort((x, y) => x[1] - y[1]); return `${mName(k)}: גבוהה ${f(s[s.length - 1])}, נמוכה ${f(s[0])}`; }));
+      seen.exact = true;
+      seen.card = n => {
+        const one = from === to, at = x => `ב${dayName(x[0])}, ${dmy(x[0])}`, since = D8.test(a.from) && from >= first ? (one ? '' : `בין ${dmy(from)} ל-${dmy(l[l.length - 1][0])}`) : `מאז ${dmy(first)}`, p = since ? since + ', ' : '';
+        const note = `לפי היתרה בסוף כל יום.${from <= first ? ` היתרות שמורות אצלי מ-${dmy(first)}, ואת מה שהיה לפני כן אני לא רואה.` : ''}`, chips = ['למה היתרה ירדה?', 'כמה ימים היינו במינוס?'];
+        const days = / ימים | יום .*(?:מתחת|מעל|מינוס)/.test(n);
+        for (const [k, w, ok] of [['below', 'מתחת ל', (v, m) => v < m], ['above', 'מעל ', (v, m) => v > m]]) if (days && a[k] != null && isFinite(+a[k]) && !(k === 'below' && +a[k] === 0)) { const x = l.filter(y => ok(y[1], +a[k])); return { t: `${p}${x.length === 1 ? 'יום אחד' : `<b>${x.length} ימים</b>`} עם יתרה ${w}${k === 'below' ? '-' : ''}${F(+a[k])}, מתוך ${l.length} ימים.`, rows: x.slice(-6).reverse().map(y => ({ l: `${dayName(y[0])}, ${dmy(y[0])}`, v: F(y[1]), c: y[1] < 0 ? 'neg' : '' })), note, chips }; }
+        if (days && /מינוס/.test(n)) { const x = l.filter(y => y[1] < 0); return { t: x.length ? `${p}החשבון היה במינוס ${cnt(x.length, 'יום אחד', 'ימים')}, מתוך ${l.length}.` : `${p}החשבון לא היה במינוס.`, rows: x.slice(-6).reverse().map(y => ({ l: `${dayName(y[0])}, ${dmy(y[0])}`, v: F(y[1]), c: 'neg' })), note, chips }; }
+        if (/ממוצע/.test(n)) return { t: `${p}היתרה הממוצעת הייתה ${F(l.reduce((s, x) => s + x[1], 0) / l.length)}.`, note, chips };
+        const x = LOW.test(n) ? lo : HIGH.test(n) ? hi : null;
+        return x ? { t: `${p}היתרה הכי ${x === lo ? 'נמוכה' : 'גבוהה'} הייתה ${F(x[1])}, ${at(x)}.`, rows: [{ l: x === lo ? 'הכי גבוהה' : 'הכי נמוכה', s: `${dayName((x === lo ? hi : lo)[0])}, ${dmy((x === lo ? hi : lo)[0])}`, v: F((x === lo ? hi : lo)[1]), c: (x === lo ? hi : lo)[1] < 0 ? 'neg' : '' }, { l: 'עכשיו', v: F(b.amount), c: b.amount < 0 ? 'neg' : '' }], note, chips } : null;
+      };
+      return out.join('\n');
+    },
+    // שיא, שפל, ממוצע וסך של הוצאות, הכנסות או "מה שנשאר", לפי תנועה, יום, שבוע, חודש, יום בשבוע, קטגוריה או בית עסק
+    stats(a, h, seen) {
+      const nm = names(h), today = iso(day0()), T = altT(h, a.text), C = alt(a.category), per = ['transaction', 'day', 'week', 'month', 'weekday', 'category', 'merchant'].includes(a.per) ? a.per : 'month', of = ['income', 'net'].includes(a.of) ? a.of : 'expenses';
+      const cl = C.length ? (h.rows.categories || []).filter(c => C.some(x => { const n = norm(c.name).trim().toLowerCase(); return n === x || n.includes(x) || x.includes(n); })) : null;
+      if (cl && !cl.length) return `אין קטגוריה בשם "${a.category}". הקטגוריות: ${Object.values(nm).join(', ')}`;
+      const inR = r => { const d = dOf(r); return M6.test(a.month) ? P.txKey(r) === a.month : (!D8.test(a.from) || d >= a.from) && d <= (D8.test(a.to) ? a.to : today); };
+      const l = (h.rows.tx || []).filter(r => LazyApp.counted(r) && inR(r) && (of === 'net' || (r.kind === 'הכנסה') === (of === 'income')) && (!cl || cl.some(c => c.id === r.category)) && (!T.length || T.some(x => norm(`${r.desc || ''} ${r.notes || ''} ${nm[r.category] || ''}`).toLowerCase().includes(x))));
+      if (!l.length) return 'לא נמצאו תנועות כאלה בתקופה הזו.';
+      const sg = r => of === 'net' && r.kind !== 'הכנסה' ? -num(r.amount) : num(r.amount), all = l.reduce((s, r) => s + sg(r), 0), W = { expenses: 'הוצאות', income: 'הכנסות', net: 'הכנסות פחות הוצאות' }[of], ds = l.map(dOf).sort(), out = [`${W}: סך הכול ${R0(all)}, ${l.length} תנועות, מ-${ds[0]} עד ${ds[ds.length - 1]}.`];
+      seen.exact = true;
+      const what = [a.category && cl.length === 1 ? cl[0].name : a.category, a.text].filter(Boolean).join(', ').replace(/\|/g, ' או '), span = M6.test(a.month) ? `בחודש ${mName(a.month)}` : `לפי התנועות מ-${dmy(D8.test(a.from) ? a.from : (h.rows.tx || []).map(dOf).filter(d => D8.test(d)).sort()[0])}${D8.test(a.to) && a.to < today ? ` עד ${dmy(a.to)}` : ''}`;
+      const up = a.order === 'lowest', n = +a.top >= 1 ? Math.min(20, Math.round(+a.top)) : 8;
+      if (per === 'transaction') {
+        const s = [...l].sort((x, y) => (num(y.amount) - num(x.amount)) * (up ? -1 : 1));
+        seen.list = s.slice(0, 25);
+        seen.card = q1 => { const x = s[0], w = of === 'income' ? 'ההכנסה' : 'ההוצאה'; if (of === 'net') return null; if (/ממוצע/.test(q1)) return { t: `${w} הממוצעת${what ? ` (${E(what)})` : ''}: ${F(all / l.length)}, מתוך ${l.length} תנועות.`, note: span + '.' }; return (up ? LOW : HIGH).test(q1) && !/פעמים/.test(q1) ? { t: `${w} הכי ${up ? 'קטנה' : 'גדולה'}${what ? ` (${E(what)})` : ''}: ${F(num(x.amount))}, ${E(title(x))}, ב-${dmy(dOf(x))}.`, rows: [{ l: 'אחריה', s: '' }].slice(1).concat(s.slice(1, 5).map(r => ({ l: title(r), s: `${dayName(dOf(r))}, ${dmy(dOf(r))}`, v: abs(num(r.amount)), href: '#/t/tx/' + r.id }))), note: `${span}. ברשימה: ${up ? 'הקטנות' : 'הגדולות'} הבאות.` } : null; };
+        out.push(`ממוצע לתנועה: ${R0(all / l.length)}`, up ? 'מהקטנה לגדולה:' : 'מהגדולה לקטנה:', ...s.slice(0, n).map((r, i) => `${i + 1}. ${line(r, nm)}`));
+        return out.join('\n');
+      }
+      const sun = d => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - x.getDay()); return iso(x); }, g = {}, cur = { month: P.now(), week: sun(today), day: today }[per];
+      const key = { day: dOf, week: r => sun(dOf(r)), month: r => P.txKey(r), weekday: r => dayName(dOf(r)), category: r => nm[r.category] || 'בלי קטגוריה', merchant: r => hide(title(r)) }[per];
+      // אותו בית עסק בכמה צורות כתיבה (עם ובלי בע"מ) נספר יחד
+      const same = x => x.replace(/\s*בע["'״׳]*מ?["'״׳]*(?=\s|$)/g, ' ').replace(/["'״׳.,\-]/g, '').replace(/\s+/g, ' ').trim(), nick = {};
+      for (const r of l) { let k = key(r); if (per === 'merchant') { const z = same(k); k = nick[z] || (nick[z] = k.replace(/\s*בע["'״׳]*מ?["'״׳]*$/, '').trim() || k); } const x = g[k] || (g[k] = { k, s: 0, n: 0, l: [] }); x.s += sg(r); x.n++; x.l.push(r); }
+      const lab = x => per === 'month' ? `${mName(x.k)}${x.k === cur ? ' (החודש, עוד לא נגמר)' : ''}` : per === 'week' ? `שבוע שהתחיל ב-${x.k}${x.k === cur ? ' (עוד לא נגמר)' : ''}` : per === 'day' ? `${dayName(x.k)} ${x.k}` : x.k;
+      const un = per === 'category' && g['בלי קטגוריה'];
+      if (un && Object.keys(g).length > 1) { delete g['בלי קטגוריה']; out.push(`מחוץ לדירוג, כי עוד לא מוינו לקטגוריה: ${R0(un.s)} ב-${un.n} תנועות. חובה לציין את זה בתשובה.`); }
+      // העברות, משיכות ושיקים הם לא בית עסק
+      const mv = per === 'merchant' && !T.length ? Object.values(g).filter(x => /^(?:העברה|משיכ|הפקד|הזמנת שיק)|סניפומט|כספומט|משיכת שיק|פיננסים/.test(title(x.l[0]))) : [], mvS = mv.reduce((q, x) => q + x.s, 0);
+      if (mv.length && mv.length < Object.keys(g).length) { mv.forEach(x => delete g[x.k]); out.push(`לא נכללו בדירוג, כי הן לא בית עסק: העברות ומשיכות בסך ${R0(mvS)}.`); } else mv.length = 0;
+      const e = Object.values(g), byN = a.by === 'count', v = x => byN ? x.n : x.s;
+      // החודש הראשון שבו מתחילים הנתונים והחודש הנוכחי חלקיים: לא נכנסים לממוצע, ולא נחשבים "הכי נמוך"
+      const t0 = (h.rows.tx || []).map(dOf).filter(d => D8.test(d)).sort()[0], part = x => x.k === cur || (per === 'month' && x.k <= P.key(new Date(t0 + 'T12:00:00')));
+      const full = /^(month|week)$/.test(per) && e.some(x => !part(x)) ? e.filter(x => !part(x)) : e, rank = (up ? full : e).sort((x, y) => (v(y) - v(x)) * (up ? -1 : 1));
+      let avg = null;
+      if (/^(month|week)$/.test(per)) {
+        // חודשים בלי תנועות נספרים כאפס
+        let cnt0 = full.length;
+        if (per === 'month' && !M6.test(a.month) && full.length > 1) { const ks = full.map(x => x.k).sort(); let k = ks[0]; cnt0 = 1; while (k < ks[ks.length - 1] && cnt0 < 60) { k = P.shift(k, 1); cnt0++; } }
+        avg = { v: full.reduce((s, x) => s + x.s, 0) / cnt0, t: `לפי ${cnt0} ${per === 'month' ? 'חודשים מלאים, בלי החודש הנוכחי' : 'שבועות, בלי השבוע הנוכחי'}` };
+        out.push(`ממוצע ל${per === 'month' ? 'חודש' : 'שבוע'}: ${R0(full.reduce((s, x) => s + x.s, 0) / cnt0)}, לפי ${cnt0} ${per === 'month' ? 'חודשים מלאים' : 'שבועות'}, בלי ${per === 'month' ? 'החודש הנוכחי' : 'השבוע הנוכחי'}`);
+      }
+      if (per === 'day') { const n0 = Math.round((new Date((D8.test(a.to) && a.to < today ? a.to : today) + 'T12:00:00') - new Date((D8.test(a.from) ? a.from : ds[0]) + 'T12:00:00')) / 864e5) + 1; avg = { v: all / Math.max(1, n0), t: 'כולל ימים בלי תנועות' }; out.push(`ממוצע ליום, כולל ימים בלי תנועות: ${R0(all / Math.max(1, n0))}`); }
+      seen.card = q1 => {
+        const unN = un ? ` עוד ${cnt(un.n, 'תנועה אחת', 'תנועות')} בסך ${F(un.s)} לא מוינו לקטגוריה, ולכן לא נכנסו לדירוג.` : '', extra = un ? { link: { href: '#/x/sort', t: 'למיון מהיר' } } : {}, sum = x => of === 'net' ? (x.s < 0 ? `יצאו ${F(-x.s)} יותר ממה שנכנס` : `נשארו ${F(x.s)}`) : `${of === 'income' ? 'נכנסו' : 'יצאו'} ${F(x.s)}`;
+        if (/ממוצע/.test(q1)) return avg && !LOW.test(q1) && !HIGH.test(q1) ? { t: of === 'net' ? `בממוצע ל${{ month: 'חודש', week: 'שבוע', day: 'יום' }[per]} ${sum({ s: avg.v })}.` : `בממוצע ${of === 'income' ? 'נכנסים' : 'יוצאים'} ${F(avg.v)} ל${{ month: 'חודש', week: 'שבוע', day: 'יום' }[per]}${what ? ` על ${E(what)}` : ''}.`, rows: per === 'month' ? [...e].sort((x, y) => y.k.localeCompare(x.k)).slice(0, 6).map(x => ({ l: mName(x.k), s: x.k === cur ? 'עוד לא נגמר' : '', v: F(x.s) })) : [], note: `${span}, ${avg.t}.` } : null;
+        const x = rank[0], lst = /^(category|merchant)$/.test(per);
+        if (!x || !(up ? LOW : HIGH).test(q1) || (/פעמים|תנועות/.test(q1) && !byN)) return null;
+        const nice = y => per === 'day' ? `${dayName(y.k)}, ${dmy(y.k)}` : per === 'week' ? `השבוע שהתחיל ב-${dmy(y.k)}` : per === 'month' ? mName(y.k) : y.k, val = y => byN ? `${y.n} פעמים` : (of === 'net' && y.s > 0 ? '+' : '') + F(y.s);
+        return { t: `<b>${E(nice(x))}</b>${what ? ` (${E(what)})` : ''}: ${byN ? `${cnt(x.n, 'פעם אחת', 'פעמים')}, ובסך הכול ${sum(x)}` : sum(x)}.${x.k === cur ? ' זה עוד לא נגמר.' : ''}`, rows: rank.slice(1, 5).map(y => ({ l: nice(y), s: y.k === cur ? 'עוד לא נגמר' : byN ? '' : lst ? cnt(y.n, 'תנועה אחת', 'תנועות') : '', v: val(y) })), note: `${span}.${unN}${mv.length ? ` העברות ומשיכות מזומן, בסך ${F(mvS)}, לא נספרו כאן.` : ''}`, ...extra };
+      };
+      out.push(`${up ? 'מהנמוך לגבוה' : 'מהגבוה לנמוך'}${byN ? ', לפי מספר תנועות' : ''}. ${/category|merchant/.test(per) ? `יש ${e.length}, אלה הראשונים` : 'המקום הראשון הוא התשובה ל"הכי"'}:`, ...rank.slice(0, per === 'month' ? 14 : n).map((x, i) => `${i + 1}. ${lab(x)}: ${R0(x.s)} (${x.n} תנועות)`));
+      if (/^(day|week|month)$/.test(per) && rank[0] && of !== 'net') { const s = [...rank[0].l].sort((x, y) => num(y.amount) - num(x.amount)).slice(0, 4); out.push(`הגדולות ב${lab(rank[0])}: ${s.map(r => `${hide(title(r))} ${R0(r.amount)} (${dm(dOf(r))})`).join('; ')}`); seen.list = [...rank[0].l].sort((x, y) => num(y.amount) - num(x.amount)); } else seen.list = byDate((rank[0] || { l: [] }).l);
+      return out.join('\n');
+    },
     bank_change(a, h, seen) {
       if (!D8.test(a.from) || !D8.test(a.to)) return 'צריך from ו-to בצורה YYYY-MM-DD';
       const lo = a.from < a.to ? a.from : a.to, hi = a.from < a.to ? a.to : a.from, m = bankMove(h, lo, hi), nm = names(h);
@@ -580,7 +680,7 @@
         Math.abs(m.rest) >= 1 ? `הפרש שלא מופיע כתנועת בנק: ${R0(m.rest)}. ככל הנראה קניות בכרטיס דיירקט, שיורדות מהבנק מיד או באיחור קצר. קניות בכרטיסים, מ-3 ימים לפני כן: ${m.cards.slice(0, 12).map(r => `${dm(dOf(r))} ${hide(title(r))} ${R0(r.amount)}`).join('; ') || 'אין'}` : ''].filter(Boolean).join('\n');
     },
     transactions(a, h, seen) {
-      const nm = names(h), T = alt(a.text), C = alt(a.category), kind = a.kind && a.kind !== 'הכל' ? a.kind : '';
+      const nm = names(h), T = altT(h, a.text), C = alt(a.category), kind = a.kind && a.kind !== 'הכל' ? a.kind : '';
       const cl = C.length ? (h.rows.categories || []).filter(c => C.some(x => { const n = norm(c.name).trim().toLowerCase(); return n === x || n.includes(x) || x.includes(n); })) : null;
       if (cl && !cl.length) return `אין קטגוריה בשם "${a.category}". הקטגוריות: ${Object.values(nm).join(', ')}`;
       let l = (h.rows.tx || []).filter(r => {
@@ -628,7 +728,7 @@
       return `ההחלטה והחשבון:\n${flat(afford(h, { item: String(a.item || '').slice(0, 40), price: p, pays: n > 1 ? n : 0, next: a.next_month === true }))}`;
     },
     recurring(a, h, seen) {
-      const T = alt(a.text), nm = names(h), ks = [6, 5, 4, 3, 2, 1, 0].map(n => P.shift(P.now(), -n)), g = {};
+      const T = altT(h, a.text), nm = names(h), ks = [6, 5, 4, 3, 2, 1, 0].map(n => P.shift(P.now(), -n)), g = {};
       if (!T.length) return 'צריך text';
       for (const r of h.rows.tx || []) {
         const m = P.txKey(r), k = hide(title(r));
@@ -661,7 +761,7 @@
       const l = raw.trim(), item = /^(?:[-•*]|\d+[.)])\s+(.+)$/.exec(l);
       if (item && !open) { html += '<ul class="ask__ul">'; open = true; }
       if (!item && open) { html += '</ul>'; open = false; }
-      if (item) html += `<li>${fmtAi(item[1])}</li>`; else if (l) html += `<p>${fmtAi(l.replace(/^#+\s*/, ''))}</p>`;
+      if (item) html += `<li>${fmtAi(item[1].replace(/\s*\|\s*/g, ', '))}</li>`; else if (l) html += `<p>${fmtAi(l.replace(/^#+\s*/, ''))}</p>`;
     }
     return { html: html + (open ? '</ul>' : ''), chips, text };
   }
@@ -670,11 +770,15 @@
   const smart = () => { const h = LazyApp.helpers; return !!(h.live && net.state === 'on'); };
   const probe = () => net.job || (net.job = LazyApp.askSend({ ping: true }).then(d => { net.state = d.ok ? 'on' : d.error === 'net' ? '' : 'off'; if (!net.state) net.job = null; }, () => { net.job = null; }));
   // שאלה על שינוי ביתרה: מכינים את הבדיקה מראש, כדי שהבינה תסתמך על תנועות הבנק ולא על רשימת ההוצאות
+  const CHG = / ו?(?:ש|ה)?(?:ירד|ירדה|ירידה|עלה|עלתה|עלייה|השתנ[א-ת]+|נעלם|נעלמו|הלך|הלכו|קרה)(?= )/;
+  const SUPER = /הכי |מקסימ|מינימ| ב?ה?שיא|ממוצע|אי פעם|מאז ומתמיד|כמה ימים/;
   function ready(q, h, past, seen) {
     const n = norm(q), today = iso(day0()), us = past.filter(m => m.role === 'user').map(m => norm(m.content)), lastA = (past[past.length - 1] || {}).content || '';
     const BANK = /יתרה|יתרת|בבנק|בחשבון|מהחשבון|מהבנק/, about = BANK.test(n) || (wordsN(n) <= 5 && BANK.test((us[us.length - 1] || '') + ' ' + lastA.slice(0, 200)) && !who(n, when(n), h, 'exp'));
+    if (bankOf(h) && about && SUPER.test(n) && !/ (?:הוצאה|הוצאות|הוצאתי|הוצאנו|קנייה|קניה|קניות|קנינו|הכנסה|הכנסות|נכנס|יצא|תנועה|תנועות|חנות)(?= )/.test(n)) { const t = when(n); seen.exact = true; return '\n\nחישוב היתרות לשאלה הזו כבר נעשה, ענה לפיו:\n' + TOOLS.balance_stats(t ? { from: t.from, to: t.to } : {}, h, seen); }
     if (!bankOf(h) || !about || !/ ו?(?:ש|ה)?(?:ירד|ירדה|ירידה|עלה|עלתה|עלייה|השתנ[א-ת]+|נעלם|נעלמו|הלך|הלכו|קרה)(?= )/.test(n)) return '';
     const t = when(n) || us.map(x => when(x)).filter(Boolean).pop(), from = t && t.from < today ? t.from : iso(day0(-7)), to = t && !t.point && t.to < today ? t.to : today;
+    if (wordsN(n) <= 9 && from < today && to === today && !/ (?:כדאי|אפשר|לעשות|איך|לעומת) /.test(n)) seen.card = () => { const c = answer(`למה היתרה ירדה מאז ${dm(from)}`, h, null); return c.miss ? null : c; };
     return '\n\nבדיקת היתרה לשאלה הזו כבר נעשתה, ענה לפיה ובלי כלי נוסף:\n' + TOOLS.bank_change({ from, to }, h, seen);
   }
   // שיחה עם הבינה: היא מבקשת נתונים, הכלים כאן מחזירים, עד שיש תשובה
@@ -682,6 +786,14 @@
   const DID = /(?:^|[\s,.])(?:ו?(?:סימנתי|סימנו|נסמן|אסמן|העברתי|העברנו|נעביר|אעביר|שיניתי|שינינו|נשנה|אשנה|עדכנתי|עדכנו|נעדכן|תיקנתי|נתקן|רשמתי|רשמנו|נרשום|הוספתי|הוספנו|נוסיף|מחקתי|מחקנו|נמחק|נשמר|נשמרה|שמרתי|סומן|סומנה|הועבר|הועברה|עודכן|עודכנה|לא תיספר|לא נספור))(?=[\s,.:!]|$)/;
   async function brain(q, h, past, hint) {
     const seen = { list: [], drafts: [], used: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q + (hint || '') }];
+    const nq = norm(q);
+    if (!hint && seen.card && CHG.test(nq)) { const c = seen.card(nq); if (c) return { ai: true, used: ['למה היתרה השתנתה'], ...c }; }
+    if (simple(nq) && !hint) {
+      const c = seen.card && seen.card(nq);
+      if (c) return { ai: true, used: ['חישוב יתרות'], ...c };
+      const t = when(nq);
+      if (bankOf(h) && t && t.point && t.from < iso(day0()) && / ה?(?:יתרה|יתרת) /.test(nq) && !SUPER.test(nq) && !CHG.test(nq)) { const c1 = answer(q, h, null); if (!c1.miss) return { ai: true, used: ['יתרה בתאריך'], ...c1 }; }
+    }
     let waited = 0;
     let src = context + ' ' + messages.map(m => m.content).join(' ');
     for (let i = 0; i < 5; i++) {
@@ -692,6 +804,12 @@
       if (!calls.length) {
         const s = show(d.message.content), bad = unsure(s.text, src);
         if (!s.html) return { error: 'ai' };
+        // "הכי", "ממוצע" וכדומה בלי חישוב: התשובה מבוססת רק על מה שנראה בתמונת המצב. שולחים אותה לחשב
+        if (SUPER.test(norm(q)) && !seen.exact && !seen.calc && !seen.used.some(u => /^(can_buy|recurring|info)|"sort":"amount"/.test(u)) && i < 3 && !/\?\s*$/.test(s.text)) {
+          seen.calc = true;
+          messages.push({ role: 'assistant', content: d.message.content }, { role: 'user', content: 'התשובה הזו לא חושבה על כל התקופה. חשב עכשיו עם balance_stats או stats, וענה שוב על השאלה שלי.' });
+          continue;
+        }
         // הבינה טוענת שרשמה או שינתה, אבל לא הכינה כלום: מחזירים אותה לכלי פעם אחת, ואם שוב לא, אומרים את האמת
         if (ACT.test(norm(q)) && DID.test(s.text) && !/\?/.test(s.text)) {
           if (seen.nudged || i >= 3) return { ai: true, used: seen.used, t: 'לא הצלחתי להכין את השינוי, ושום דבר לא השתנה. אפשר לכתוב שוב עם שם העסק, הסכום או התאריך.' };
@@ -708,6 +826,8 @@
         out = String(out).slice(0, 6000); src += ' ' + out; seen.used.push(`${c.function.name} ${c.function.arguments}`.slice(0, 300));
         messages.push({ role: 'tool', tool_call_id: c.id, content: out });
       }
+      if (calls.length === 1 && seen.card && !seen.drafts.length && simple(nq)) { const c = seen.card(nq); if (c) return { ai: true, used: seen.used, ...c }; }
+      seen.card = null;
       // הטיוטות מוכנות: מציגים מיד לאישור, בלי עוד פנייה לבינה
       if (seen.drafts.length && calls.every(c => /^(add|edit)_transaction$/.test(c.function.name))) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
     }
