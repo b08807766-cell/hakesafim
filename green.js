@@ -6,9 +6,9 @@
   const ic=n=>I[n]||h.icon(n);
   // [קישור, אייקון, שם, מילים נוספות לחיפוש]
   const MAIN=[['#/','home','בית',''],['#/t/tx','wallet','תנועות','הוצאות הכנסות'],['#/x/budget','list','תקציב','יעדים'],['#/x/reports','chart','דוחות','גרפים'],['#/x/summary','file','סיכום חודשי','דוח חודשי'],['#/x/maaser','coins','מעשר','מעשרות צדקה הפרשה']];
-  const GROUPS=[['הכסף שלנו','box',[['#/x/subs','repeat','תשלומים קבועים','מנויים ביטוחים'],['#/t/yearly','candle','חגים ואירועים','מעגל השנה'],['#/t/assets','star','נכסים וחסכונות','']]],
-    ['חובות והלוואות','card',[['#/t/debts','wallet','החובות וההחזרים','משכנתא הלוואה'],['#/x/owed','users','חייבים לנו','']]],
-    ['כלים','wrench',[['#/x/sort','check','מיון תנועות','בלי קטגוריה'],['#/t/categories','board','קטגוריות',''],['#/x/budget-plan','edit','עדכון התקציב',''],['#/x/home-edit','rows','סידור מסך הבית','']]]];
+  const GROUPS=[['הפיננסים שלנו','box',[['#/t/assets','star','נכסים ושווי נקי','דירה רכב פנסיה חיסכון'],['#/t/insurance','shield','ביטוחים','פוליסה'],['#/t/goals','heart','יעדי חיסכון','מטרה'],['#/t/yearly','candle','קופה לחגים ולאירועים','מעגל השנה פסח פורים'],['#/x/subs','repeat','תשלומים קבועים','מנויים']]],
+    ['חובות והלוואות','card',[['#/t/debts','wallet','החובות וההחזרים','הלוואה משכנתא הלוואות'],['#/x/owed','users','חייבים לנו','']]],
+    ['כלים','wrench',[['#/x/sim','chart','סימולטור','מה אם תרחיש'],['#/t/reminders','bell','תזכורות',''],['#/x/health','check','בדיקת תקינות',''],['#/x/sort','list','מיון תנועות','בלי קטגוריה'],['#/t/categories','board','קטגוריות',''],['#/x/budget-plan','edit','עדכון התקציב',''],['#/x/home-edit','rows','סידור מסך הבית','']]]];
   const SET=['#/settings','settings','הגדרות','בנק סיסמה משפחה'];
   const ALL=[...MAIN,...GROUPS.flatMap(g=>g[2]),SET];
   const item=(x,n)=>`<a class="gi" href="${x[0]}">${ic(x[1])}<span>${x[2]}</span>${n?`<em>${n}</em>`:''}</a>`;
@@ -18,10 +18,11 @@
   document.body.append(shade,menu,find);
   function drawMenu(){
     const un=(h.rows.tx||[]).filter(r=>!r.category&&LazyApp.counted(r)&&LazyApp.period.txKey(r)===LazyApp.period.now()).length;
+    const badge={'#/x/sort':un,'#/x/health':LazyApp.health?LazyApp.health(h).filter(x=>!x.ok).length:0,'#/t/reminders':LazyApp.reminders?LazyApp.reminders.open(h).length:0};
     const open=[...menu.querySelectorAll('details')].map(d=>d.open);
     menu.innerHTML=`<header>${logo()}<button type="button" class="gbtn gx" data-gclose aria-label="סגירה">${I.x}</button></header>
       <button type="button" class="gadd" data-gadd>${ic('plus')}הוספה</button>
-      <nav>${MAIN.map(x=>item(x)).join('')}${GROUPS.map((g,i)=>`<details${open[i]?' open':''}><summary class="gi">${ic(g[1])}<span>${g[0]}</span></summary><div class="gsub">${g[2].map(x=>item(x,x[0]==='#/x/sort'&&un)).join('')}</div></details>`).join('')}
+      <nav>${MAIN.map(x=>item(x)).join('')}${GROUPS.map((g,i)=>`<details${open[i]?' open':''}><summary class="gi">${ic(g[1])}<span>${g[0]}</span></summary><div class="gsub">${g[2].map(x=>item(x,badge[x[0]])).join('')}</div></details>`).join('')}
       ${item(SET)}<button type="button" class="gi" data-gask>${ic('chat')}<span>העוזר החכם</span></button></nav>`;
     mark();
   }

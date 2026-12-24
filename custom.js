@@ -170,6 +170,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       const mz = LazyApp.maaser.calc(h);
       if (mz.toGive > 0.5) row('coins', '#/x/maaser', `מעשר: נשאר להפריש ${h.money(mz.toGive)}`, mz.expTotal ? `אחרי מה שעוד צפוי לרדת: ${mz.expected.map(x => h.esc(x.name)).join(', ')}` : 'לחשבון ולרישום הפרשה');
     }
+    if (LazyApp.reminders) for (const x of LazyApp.reminders.open(h).slice(0, 3)) row('bell', '#/t/reminders', h.esc(x.r.name), x.at === new Date().toLocaleDateString('sv-SE') ? 'תזכורת להיום' : `תזכורת מ-${+x.at.slice(8)}/${+x.at.slice(5, 7)}`);
     const owed = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0;
     if (owed > 0.5) row('wallet', '#/x/owed', `חייבים לנו ${h.money(owed)}`, 'הוצאות שעוד לא הוחזרו');
 

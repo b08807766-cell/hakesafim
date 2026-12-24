@@ -53,6 +53,7 @@ window.BLUEPRINT = {
         { id: 'when', label: 'מתי בערך', type: 'date' },
         { id: 'expected', label: 'סכום צפוי', type: 'money' },
         { id: 'target', label: 'היעד שלנו', type: 'money' },
+        { id: 'saved', label: 'כבר שמנו בצד', type: 'money' },
         { id: 'notes', label: 'הערות', type: 'longtext' }
       ]
     },
@@ -94,6 +95,39 @@ window.BLUEPRINT = {
         { id: 'type', label: 'סוג', type: 'select', options: ['דירה', 'קרן השתלמות', 'גמל / פנסיה', 'חיסכון בגמ"ח', 'עו"ש בזכות', 'רכב', 'מישהו חייב לנו', 'אחר'] },
         { id: 'value', label: 'שווי היום', type: 'money' },
         { id: 'updated', label: 'עודכן בתאריך', type: 'date' },
+        { id: 'notes', label: 'הערות', type: 'longtext' }
+      ]
+    },
+    {
+      id: 'goals', label: 'יעדי חיסכון', item: 'יעד', gender: 'm', icon: 'star',
+      title: 'name', date: 'by', money: 'target',
+      fields: [
+        { id: 'name', label: 'על מה חוסכים', type: 'text', required: true },
+        { id: 'target', label: 'כמה צריך', type: 'money', required: true },
+        { id: 'saved', label: 'כמה כבר יש', type: 'money' },
+        { id: 'by', label: 'עד מתי', type: 'date' },
+        { id: 'notes', label: 'הערות', type: 'longtext' }
+      ]
+    },
+    {
+      id: 'insurance', label: 'ביטוחים', item: 'ביטוח', gender: 'm', icon: 'shield',
+      title: 'name', subtitle: 'kind', date: 'renew', money: 'monthly',
+      fields: [
+        { id: 'name', label: 'שם הביטוח או החברה', type: 'text', required: true },
+        { id: 'kind', label: 'סוג', type: 'select', options: ['בריאות', 'חיים', 'רכב', 'דירה', 'משכנתא', 'תאונות אישיות', 'אחר'] },
+        { id: 'monthly', label: 'כמה משלמים בחודש', type: 'money' },
+        { id: 'renew', label: 'מתי מתחדש', type: 'date' },
+        { id: 'bank', label: 'השם כמו שהוא מופיע בבנק', type: 'text' },
+        { id: 'notes', label: 'הערות', type: 'longtext' }
+      ]
+    },
+    {
+      id: 'reminders', label: 'תזכורות', item: 'תזכורת', gender: 'f', icon: 'bell',
+      title: 'name', subtitle: 'repeat', date: 'date',
+      fields: [
+        { id: 'name', label: 'מה להזכיר', type: 'text', required: true },
+        { id: 'date', label: 'מתי', type: 'date', required: true },
+        { id: 'repeat', label: 'כל כמה זמן', type: 'select', options: ['פעם אחת', 'כל שבוע', 'כל חודש', 'כל חודשיים', 'כל שנה'] },
         { id: 'notes', label: 'הערות', type: 'longtext' }
       ]
     }
