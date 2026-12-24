@@ -1,3 +1,8 @@
+LazyApp.catIc = (name, inc) => {
+  const M = [[/סופר/, 'cart', 'teal'], [/בחוץ|פיצה/, 'food', 'orange'], [/מאפיה/, 'bread', 'yellow'], [/ביגוד/, 'shirt', 'purple'], [/צדקה|מעשר|ערבים|חברים|סטלין|ברידער/, 'heart', 'red'], [/חשמל/, 'bolt', 'yellow'], [/מים/, 'drop', 'blue'], [/^גז/, 'flame', 'orange'], [/לימוד|למידה|שיעור/, 'book', 'blue'], [/מטפלת|מעון|ילדים/, 'baby', 'purple'], [/ביטוח/, 'shield', 'blue'], [/קופת/, 'pill', 'red'], [/מחשבים/, 'wifi', 'blue'], [/נייד/, 'phone', 'teal'], [/מנוי/, 'repeat', 'purple'], [/שכר דירה|דירה/, 'home', 'teal'], [/מוצרי בית/, 'box', 'orange'], [/רכישות/, 'bag', 'gray'], [/פנאי/, 'star', 'yellow'], [/מזומן/, 'wallet', 'gray']];
+  const x = M.find(m => m[0].test(name || '')), k = x || [0, inc ? 'coins' : 'q', inc ? 'green' : 'gray'];
+  return `<i class="cic" style="--k:var(--c-${inc ? 'green' : k[2]})">${LazyApp.helpers.icon(k[1])}</i>`;
+};
 // מילה קצרה (עד 3 אותיות) נספרת רק כמילה שלמה, כדי ש"מי" לא יתפוס את "יתומים" או "לאומי"
 window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590-\\u05FFa-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\u0590-\\u05FFa-z0-9])', 'i').test(t);
 // הכספים שלנו: מסך הבית, מסך התקציב החודשי, וסיווג אוטומטי של תנועות.
@@ -115,7 +120,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
   const bar = (used, total) => {
     const p = pct(used, total);
-    return `<div class="bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>`;
+    return `<div class="bar"><i class="${total && used > total + 0.5 ? 'over' : ''}" style="width:${Math.min(100, p)}%"></i></div>`;
   };
 
   // ---------- מסך הבית ----------
@@ -146,6 +151,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const bank = h.settings.bank_balance && typeof h.settings.bank_balance.amount === 'number' ? h.settings.bank_balance : null;
     const f = LazyApp.forecast(h), hasF = f.hasHistory && f.dE >= 3 && f.dT - f.dE >= 2;
     const box = LazyApp.box;
+    const at = bank && bank.at ? new Date(bank.at) : null, two = n => String(n).padStart(2, '0');
+    const bankAt = !at || isNaN(at) ? '' : at.toDateString() === now.toDateString() ? `עודכן היום ב-${two(at.getHours())}:${two(at.getMinutes())}` : `עודכן ב-${at.getDate()}/${at.getMonth() + 1}`;
 
     // "דורש טיפול": שורה אחת לכל נושא, במקום פס לכל דבר
     const todo = [];
@@ -153,7 +160,8 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     if (day <= 8) row('chart', '#/x/summary', `הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן`, 'כמה נכנס, כמה יצא, ואיפה חרגתם');
     if (bank) {
       const up = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).reduce((a, x) => a + x.sum, 0);
-      if (up && bank.amount - up < 0) todo.push(`<li><button type="button" class="todo__r bad" data-openbox="bank"><i>${h.icon('alert')}</i><span><b>צפוי מינוס בבנק אחרי חיוב האשראי</b><small>יחסרו בערך ${h.money(up - bank.amount)}</small></span>${h.icon('back', 'todo__go')}</button></li>`);
+      const upAt = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).map(x => new Date(x.date)).sort((x, y) => x - y)[0];
+      if (up && bank.amount - up < 0) todo.push(`<li><button type="button" class="todo__r bad" data-openbox="bank"><i>${h.icon('alert')}</i><span><b>חיוב אשראי של ${h.money(up)} ב-${upAt.getDate()}/${upAt.getMonth() + 1}</b><small>היום חסרים בבנק ${h.money(up - bank.amount)} כדי לכסות אותו</small></span>${h.icon('back', 'todo__go')}</button></li>`);
     }
     const over = warn.filter(x => x.used > x.b + 0.5).sort((a, b) => (b.used - b.b) - (a.used - a.b));
     if (over.length) row('alert', '#/x/budget', over.length === 1 ? `חריגה מהתקציב ב${h.esc(over[0].c.name)}` : `${over.length} קטגוריות מעל התקציב`,
@@ -166,7 +174,6 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const owed = LazyApp.owedOpen ? LazyApp.owedOpen(h) : 0;
     if (owed > 0.5) row('wallet', '#/x/owed', `חייבים לנו ${h.money(owed)}`, 'הוצאות שעוד לא הוחזרו');
 
-    const stat = (label, val, attr, neg) => `<${attr.startsWith('href') ? 'a' : 'button type="button"'} class="hs" ${attr}><small>${label}</small><b class="${neg ? 'neg' : ''}"><span class="ltr">${val}</span></b></${attr.startsWith('href') ? 'a' : 'button'}>`;
     const yearlyHtml = upc.map(y => {
       const dd = daysTo(y.when), months = Math.max(1, Math.ceil(dd / 30)), amt = num(y.target) || num(y.expected);
       return `<a class="upc" href="#/t/yearly/${h.esc(y.id)}">
@@ -178,13 +185,6 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
     // כל חלק בבית, לפי המזהה שלו. הסדר ומה מוצג: LazyApp.homeLayout
     const PART = {
-      ask: () => LazyApp.ask ? `<a class="ask-open" href="#/x/ask"><i>${h.icon('chat')}</i><span><b>שאלו אותי</b><small>"אפשר לקנות החודש מייבש?"</small></span>${h.icon('back', 'todo__go')}</a>` : '',
-      quick: () => `<div class="qk">
-        <a href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}" class="qk__main"><i>${h.icon('plus')}</i>הוצאה</a>
-        <a href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}"><i>${h.icon('plus')}</i>הכנסה</a>
-        <label><i>${h.icon('camera')}</i>צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
-        <a href="#/x/maaser"><i>${h.icon('coins')}</i>מעשר</a>
-      </div>`,
       todo: () => `${todo.length ? `<section class="card todo"><h3>דורש טיפול</h3><ul>${todo.join('')}</ul></section>` : `<p class="todo-ok">${h.icon('check')}אין שום דבר שדורש טיפול</p>`}
       ${LazyApp.passCard ? LazyApp.passCard(h) : ''}`,
       advice: () => LazyApp.adviceBox ? LazyApp.adviceBox(h) : '',
@@ -192,27 +192,26 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       forecast: () => hasF ? box('forecast', 'calendar', 'צפי לסוף החודש', m0(f.end), LazyApp.forecastBox(h), f.end < 0) : '',
       bank: () => bank ? box('bank', 'card', 'היתרה בבנק', m0(bank.amount), LazyApp.homeBank(h), bank.amount < 0) : '',
       goal: () => LazyApp.goalBox ? box('goal', 'star', 'יעד חיסכון', goal ? m0(goal) : 'להגדיר', LazyApp.goalBox(h)) : '',
-      yearly: () => box('yearly', 'candle', 'חגים והוצאות שנתיות', '', upc.length ? yearlyHtml + '<a class="box__all" href="#/t/yearly">לכל השנה</a>' : '<p class="muted">עוד לא הוספתם הוצאות שנתיות.</p><a class="box__all" href="#/t/yearly/new">להוספה</a>'),
+      yearly: () => box('yearly', 'candle', 'חגים ואירועים', upc.length ? h.esc(upc[0].name) : '', upc.length ? yearlyHtml + '<a class="box__all" href="#/t/yearly">לכל השנה</a>' : '<p class="muted">עוד לא הוספתם הוצאות שנתיות.</p><a class="box__all" href="#/t/yearly/new">להוספה</a>'),
       hcards: () => LazyApp.homeCards ? LazyApp.homeCards(h) : '',
       half: () => LazyApp.v2homeBox ? LazyApp.v2homeBox(h) : ''
     };
-    const partsHtml = LazyApp.homeLayout.list().filter(x => x.on).map(x => `<div class="hp hp--${x.kind}">${PART[x.id]()}</div>`).join('');
+    const parts = LazyApp.homeLayout.list().filter(x => x.on).map(x => [x.kind, PART[x.id]()]).filter(x => x[1].trim());
+    // קופסאות סמוכות יושבות יחד ברשת של שתיים בשורה
+    const partsHtml = parts.map(([k, html], i) => k === 'box'
+      ? `${i && parts[i - 1][0] === 'box' ? '' : '<div class="ngrid">'}${html}${parts[i + 1] && parts[i + 1][0] === 'box' ? '' : '</div>'}`
+      : `<div class="hp hp--${k}">${html}</div>`).join('');
     LazyApp.homeLayout.pull();
 
     return `${h.top(h.settings.name || BLUEPRINT.name)}
       <div class="greet"><h1>${h.esc(hello)}${owner ? ', ' + h.esc(owner) : ''}</h1><p>${h.esc(now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
       <div class="day-of" aria-label="איפה אנחנו בחודש"><div><b>היום יום ${day} מתוך ${total} בחודש</b><small>החודש: ${h.esc(P.label(key))}</small></div><div class="day-of__bar"><i style="width:${Math.round(day / total * 100)}%"></i></div></div>
 
-      <section class="fin-hero" aria-label="מצב החודש">
-        <small>${!d.budget ? 'הוצאתם החודש' : left >= 0 ? 'נשאר להוציא מהתקציב' : 'חרגתם מהתקציב ב-'}</small>
-        <b><span class="ltr">${h.money(Math.abs(d.budget ? left : d.spent)) || h.money(0)}</span></b>
-        ${!d.budget ? `<a class="btn btn--primary btn--sm fin-hero__cta" href="#/x/budget-plan">${h.icon('list')}להגדיר תקציב בלחיצה אחת</a>` : `${bar(d.spent, d.budget)}
-        <p>יצאו ${m0(d.spent)} מתוך ${m0(d.budget)} · ${daysLeft > 1 ? `עוד ${daysLeft} ימים` : daysLeft === 1 ? 'מחר אחרון בחודש' : 'היום אחרון בחודש'}</p>`}
-        <div class="hs-row">
-          ${bank ? stat('בבנק עכשיו', m0(bank.amount), 'data-openbox="bank"', bank.amount < 0) : stat('יצא החודש', m0(d.spent), 'href="#/x/reports"')}
-          ${stat('נכנס החודש', m0(d.earned), 'href="#/x/reports"')}
-          ${hasF ? stat('צפי סוף חודש', m0(f.end), 'data-openbox="forecast"', f.end < 0) : stat('הפרש החודש', m0(d.earned - d.spent), 'href="#/x/reports"', d.earned < d.spent)}
-        </div>
+      <section class="fin-hero nh" aria-label="מצב הכסף">
+        ${bank ? `<div class="nh__top"><small>בבנק עכשיו</small><em>${h.icon('check')}${bankAt}</em></div>
+        <b class="${bank.amount < 0 ? 'neg' : ''}"><span class="ltr">${m0(bank.amount)}</span></b>` : `<div class="nh__top"><small>${d.earned >= d.spent ? 'החודש בפלוס' : 'החודש במינוס'}</small></div><b class="${d.earned < d.spent ? 'neg' : ''}"><span class="ltr">${m0(d.earned - d.spent)}</span></b>`}
+        ${hasF ? `<p class="nh__f">עד סוף החודש ${f.end < 0 ? 'צפוי מינוס של בערך' : 'צפוי להישאר בערך'} <strong class="ltr${f.end < 0 ? ' neg' : ''}">${h.money(Math.abs(f.end)) || h.money(0)}</strong></p>` : ''}
+        ${!d.budget ? `<a class="btn btn--primary btn--sm fin-hero__cta" href="#/x/budget-plan">${h.icon('list')}להגדיר תקציב בלחיצה אחת</a>` : `<a class="nh__bud" href="#/x/budget"><span><strong>${left >= 0 ? 'נשאר בתקציב' : 'מעל התקציב'}</strong><strong class="ltr">${m0(Math.abs(left))}</strong></span>${bar(d.spent, d.budget)}<small>יצאו ${m0(d.spent)} מתוך ${m0(d.budget)} · ${daysLeft > 1 ? `עוד ${daysLeft} ימים` : daysLeft === 1 ? 'מחר אחרון בחודש' : 'היום אחרון בחודש'}</small></a>`}
       </section>
 
       ${partsHtml}
@@ -223,8 +222,6 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   // נשמר במכשיר וגם בחשבון האישי (user_metadata), ולכן לא משפיע על שאר בני המשפחה
   LazyApp.homeLayout = (() => {
     const ALL = [
-      ['ask', 'chat', 'שאלו אותי', 'בוט שעונה על שאלות'],
-      ['quick', 'plus', 'כפתורים מהירים', 'הוצאה, הכנסה, צילום קבלה, מעשר'],
       ['todo', 'alert', 'דורש טיפול', 'חריגות, מיון, מעשר, חייבים לנו'],
       ['advice', 'bell', 'מה כדאי לעשות עכשיו', 'עצות לפי הנתונים'],
       ['pie', 'chart', 'לאן הלך הכסף', 'העוגה של החודש', 'box'],
@@ -280,7 +277,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <span class="he__t"><b>${x.name}</b><small>${x.sub}</small></span>
         <button type="button" class="he__sw" role="switch" aria-checked="${x.on}" aria-label="להציג: ${x.name}" data-he="sw" data-id="${x.id}"><i></i></button></li>`).join('')}</ul></section>
       <div class="btn-row"><a class="btn btn--primary" href="#/">לראות את הבית</a><button type="button" class="btn btn--ghost" data-he="reset">לחזור לסידור הרגיל</button></div>
-      <p class="sum-note">הכרטיס הראשי, עם הסכום שנשאר להוציא, תמיד נשאר למעלה.</p>`;
+      <p class="sum-note">הכרטיס הראשי, עם היתרה והתקציב, תמיד נשאר למעלה.</p>`;
   });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-he]');
@@ -327,9 +324,9 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       all.sort((a, b) => inc ? b.act - a.act : (b.b && b.act > b.b) - (a.b && a.act > a.b) || b.act - a.act || b.b - a.b);
       const act = all.reduce((a, x) => a + x.act, 0), b = all.reduce((a, x) => a + x.b, 0);
       return `<section class="card fin-card bg"><div class="bg__h"><h3>${h.esc(title)}</h3><span><b class="ltr">${h.money(act) || h.money(0)}</b>${b ? ` ${inc ? 'מתוך צפי של' : 'מתוך'} <bdi class="ltr">${h.money(b)}</bdi>` : ''}</span></div>
-        ${all.map(x => `<a class="budget-row" href="#/t/categories/${h.esc(x.c.id)}${key === thisYm() ? '' : '?m=' + key}"><div class="top-line"><b>${h.esc(x.c.name)}</b><span><bdi class="ltr bg__a">${h.money(x.act) || h.money(0)}</bdi>${x.b ? ` מתוך <bdi class="ltr">${h.money(x.b)}</bdi>` : ''}</span></div>
-          ${x.b ? (inc ? `<div class="bar"><i class="ok" style="width:${Math.min(100, pct(x.act, x.b))}%"></i></div>` : bar(x.act, x.b)) : ''}
-          ${!inc && x.b && x.act > x.b + 0.5 ? `<small class="over">חריגה של ${h.money(x.act - x.b)}</small>` : ''}</a>`).join('')}</section>`;
+        ${all.map(x => `<a class="budget-row" href="#/t/categories/${h.esc(x.c.id)}${key === thisYm() ? '' : '?m=' + key}"><div class="top-line"><b>${LazyApp.catIc(x.c.name)}${h.esc(x.c.name)}</b><span><bdi class="ltr bg__a">${h.money(x.act) || h.money(0)}</bdi></span></div>
+          ${x.b ? (inc ? `<div class="bar"><i class="ok" style="width:${Math.min(100, pct(x.act, x.b))}%"></i></div>` : bar(x.act, x.b)) + `<small class="ofb">מתוך <bdi class="ltr">${h.money(x.b)}</bdi></small>` : ''}
+          ${!inc && x.b && x.act > x.b + 0.5 ? `<small class="over">חריגה של ${h.money(x.act - x.b)}</small>` : !inc && x.b && Math.abs(x.act - x.b) <= 0.5 ? `<small class="okp">${h.icon('check')}שולם במלואו</small>` : ''}</a>`).join('')}</section>`;
     };
     const sumNow = list => list.reduce((a, c) => a + num(c.now), 0);
     const sumTarget = list => list.reduce((a, c) => a + budgetOf(c), 0);
@@ -350,7 +347,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
           <b class="ltr ${left < 0 ? 'neg' : ''}">${fmtM(Math.abs(left))}</b>
           <span>${h.esc(monthLabel(key))}${isNow && days > 1 ? ` · עוד ${days - 1} ימים` : ''}</span>
         </div>
-        ${has ? `<div class="mzx__bar"><i class="${p > 100 ? 'over' : p >= 80 ? 'warn' : ''}" style="width:${Math.min(100, p)}%"></i></div>
+        ${has ? `<div class="mzx__bar"><i class="${p > 100 ? 'over' : ''}" style="width:${Math.min(100, p)}%"></i></div>
         <p class="mzx__pct">ניצלתם <b>${p}%</b> מהתקציב</p>` : ''}
         <div class="mzx__eq">
           ${has ? `<div><small>התקציב</small><b class="ltr">${fmtM(d.budget)}</b><em>סך היעדים של ההוצאות</em></div>`
@@ -873,9 +870,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <button class="chip-btn ${ui.f === 'הכנסה' ? 'on' : ''}" data-tx-f="הכנסה">הכנסות <em>${nInc}</em></button>
       </div>
       <div class="txlist" data-txlist>${body || '<div class="empty"><b>עוד אין תנועות</b>הן יגיעו מהבנק כל בוקר, או שמוסיפים ידנית.</div>'}</div>
-      <div class="empty" data-tx-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
-      <label class="fab fab--2">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
-      <a class="fab" href="#/t/tx/new">${h.icon('plus')}תנועה חדשה</a>`;
+      <div class="empty" data-tx-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>`;
   });
 
   // סינון וחיפוש בלי לבנות את המסך מחדש (המקלדת לא נסגרת)
@@ -1658,14 +1653,15 @@ document.addEventListener('click', async e => {
     const cardList = LazyApp.cardTotals(h, sumKey);
     const sel = list.find(r => r.id === ui.sel) || (innerWidth >= 1000 ? list[0] : null);
 
+    const dayHead = v => { const x = new Date(v + 'T12:00:00'); if (isNaN(x)) return 'בלי תאריך'; const n = Math.round((new Date(today() + 'T12:00:00') - x) / 864e5), s = `${x.getDate()}/${x.getMonth() + 1}`; return (n === 0 ? 'היום' : n === 1 ? 'אתמול' : x.toLocaleDateString('he-IL', { weekday: 'long' })) + ', ' + s + (x.getFullYear() === new Date().getFullYear() ? '' : '/' + x.getFullYear()); };
     const row = r => {
       const isInc = r.kind === 'הכנסה';
       const cat = cats[r.category] || '';
       const card = LazyApp.cardOf(r);
       const text = [r.desc, r.note, cat, r.notes, r.source, r.who, card && 'כרטיס ' + card, card && LazyApp.cardLabel(r), r.account].filter(Boolean).join(' ').toLowerCase();
       return `<button type="button" class="v2r ${isInc ? 'inc' : 'exp'}${sel && r.id === sel.id ? ' on' : ''}${LazyApp.counted(r) ? '' : ' skip'}" data-v2-sel="${h.esc(r.id)}" data-t="${h.esc(text)}">
-        <span class="v2r__ic">${h.icon(isInc ? 'coins' : 'wallet')}</span>
-        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${h.esc(String(dateOf(r)).split('-').reverse().slice(0, 2).join('/'))} · ${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${card ? ` · <span class="tx-card">${h.icon('card')}<bdi>${h.esc(LazyApp.cardLabel(r))}</bdi></span>` : ''}</small></span>
+        ${LazyApp.catIc(cat, isInc)}
+        <span class="v2r__main"><b>${h.esc(r.desc || 'בלי תיאור')}</b>${r.note ? `<i class="tx-note">${h.icon('edit')}${h.esc(r.note)}</i>` : ''}<small>${!LazyApp.counted(r) ? h.esc(r.count) : cat ? h.esc(cat) : '<em>מחכה לקטגוריה</em>'}${card ? ` · <span class="tx-card">${h.icon('card')}<bdi>${h.esc(LazyApp.cardLabel(r))}</bdi></span>` : ''}</small></span>
         <span class="v2r__amt ltr">${isInc ? '+' : '−'}${fmt(+r.amount || 0)}</span></button>`;
     };
 
@@ -1725,13 +1721,11 @@ document.addEventListener('click', async e => {
         <div class="v2-tabs">${tabs.map(([k, l, n]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-v2-tab="${k}">${l} <em>${n}</em></button>`).join('')}</div>
         <div class="v2-split">
           ${sel || innerWidth >= 1000 ? `<aside class="v2-detail" data-v2-detail>${detail(sel)}</aside>` : ''}
-          <div class="v2-list" data-v2-list>${(() => { rest = []; const rows = list.map((r, i) => { const k = P.txKey(r); const sep = per === 'all' && (i === 0 || P.txKey(list[i - 1]) !== k) ? `<div class="v2-sep" data-sep="${h.esc(k)}">${k > cur ? 'עוד לא ירד · ' : ''}${h.esc(P.label(k))}</div>` : ''; return sep + row(r); }); if (!ui.q) rest = rows.splice(PAGE); return rows.join('') || '<div class="empty"><b>אין כאן תנועות</b>אפשר לבחור חודש אחר או לשונית אחרת.</div>'; })()}</div>
+          <div class="v2-list" data-v2-list>${(() => { rest = []; const rows = list.map((r, i) => { const k = P.txKey(r); const sep = per === 'all' && (i === 0 || P.txKey(list[i - 1]) !== k) ? `<div class="v2-sep" data-sep="${h.esc(k)}">${k > cur ? 'עוד לא ירד · ' : ''}${h.esc(P.label(k))}</div>` : ''; const dy = i === 0 || dateOf(list[i - 1]) !== dateOf(r) ? `<div class="nday">${h.esc(dayHead(dateOf(r)))}</div>` : ''; return sep + dy + row(r); }); if (!ui.q) rest = rows.splice(PAGE); return rows.join('') || '<div class="empty"><b>אין כאן תנועות</b>אפשר לבחור חודש אחר או לשונית אחרת.</div>'; })()}</div>
         </div>
         ${rest.length ? `<button type="button" class="btn btn--ghost v2-moreb" data-v2-more>להציג עוד תנועות (${rest.length})</button>` : ''}
         <div class="empty" data-v2-none hidden><b>לא נמצא</b>נסו מילה אחרת.</div>
-      </section>
-      <label class="fab fab--2">${h.icon('camera')}צילום קבלה<input type="file" accept="image/*" capture="environment" data-receipt-in hidden></label>
-      <a class="fab" href="#/t/tx/new">${h.icon('plus')}תנועה חדשה</a>`;
+      </section>`;
   });
 
   function search() {
@@ -1741,6 +1735,7 @@ document.addEventListener('click', async e => {
     if (q) more(Infinity);
     let any = false;
     box.querySelectorAll('.v2r').forEach(a => { const ok = !q || a.dataset.t.includes(q); a.hidden = !ok; any = any || ok; });
+    box.querySelectorAll('.nday').forEach(d => { let n = d.nextElementSibling, vis = false; while (n && n.classList.contains('v2r')) { if (!n.hidden) vis = true; n = n.nextElementSibling; } d.hidden = !vis; });
     box.querySelectorAll('.v2-sep').forEach(sp => { let n = sp.nextElementSibling, vis = false; while (n && !n.classList.contains('v2-sep')) { if (!n.hidden) vis = true; n = n.nextElementSibling; } sp.hidden = !vis; });
     const none = document.querySelector('[data-v2-none]');
     if (none) none.hidden = any || !box.querySelector('.v2r');

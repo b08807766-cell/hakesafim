@@ -34,6 +34,22 @@
 
   // ---------- אייקונים ----------
   const ICONS = {
+    cart: '<path d="M3 4h2.5l2 11h10l2-8H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>',
+    food: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21v-7M17 14c-2 0-3-2-3-5.500S15.500 3 17 3z"/>',
+    bread: '<path d="M4 11a4 4 0 0 1 2-7h12a4 4 0 0 1 2 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 9v3M15 9v3"/>',
+    shirt: '<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>',
+    heart: '<path d="M12 20s-8-4.900-8-10.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8 2.500C20 15.100 12 20 12 20z"/>',
+    bolt: '<path d="M13 3 5 13.500h6L10 21l9-11h-6z"/>',
+    drop: '<path d="M12 3s6.500 6.800 6.500 11.200a6.500 6.500 0 0 1-13 0C5.500 9.800 12 3 12 3z"/>',
+    flame: '<path d="M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3.500 2-4.500 0 2 1 2.500 1.500 2.500C11 9 10.500 6 12 3z"/>',
+    book: '<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>',
+    baby: '<circle cx="12" cy="12" r="8.500"/><path d="M9 11h.01M15 11h.01M9.500 15c1.500 1.200 3.500 1.200 5 0M12 3.500c-1.500 1-1.500 2.500 0 3"/>',
+    shield: '<path d="M12 3l7.500 3v5.500c0 4.500-3.200 7.800-7.500 9.500-4.300-1.700-7.500-5-7.500-9.500V6z"/><path d="M9 12l2.200 2.200L15 10.300"/>',
+    pill: '<path d="M12 7v10M7 12h10"/><rect x="3" y="3" width="18" height="18" rx="5"/>',
+    wifi: '<path d="M3 9.500a13 13 0 0 1 18 0M6.200 13a8.300 8.300 0 0 1 11.600 0M9.300 16.300a3.900 3.900 0 0 1 5.400 0M12 19.500h.01"/>',
+    repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
+    bag: '<path d="M5 8h14l1 12H4z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/>',
+    q: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 17h.01"/>',
     coins: '<ellipse cx="9" cy="6.5" rx="6" ry="2.5"/><path d="M3 6.5v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-4"/><path d="M9 13v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-4c0-1.4-2.7-2.5-6-2.5"/>',
     dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -284,8 +300,37 @@
       .concat(navTables().map(t => ({ href: `#/t/${t.id}`, icon: t.icon || 'list', label: t.label, key: t.id })))
       .concat(extraNav().map(n => ({ href: `#/x/${n.view}`, icon: n.icon || 'chart', label: n.label, key: 'x-' + n.view })))
       .concat(BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'dots', label: 'עוד', key: 'more' }] : [{ href: '#/settings', icon: 'settings', label: 'הגדרות', key: 'settings' }]);
-    return `<nav class="nav" aria-label="ניווט">${items.map(i => `<a href="${i.href}" class="${i.key === active ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`).join('')}</nav>`;
+    // הדוחות נמצאים בראש מסך "עוד", ובאמצע הסרגל יש כפתור הוספה
+    const it = items.filter(i => i.key !== 'x-reports'), mid = Math.ceil(it.length / 2);
+    const on = active === 'x-reports' ? 'more' : active;
+    const plus = `<button type="button" class="plus" data-add aria-label="הוספה" aria-expanded="false" aria-controls="nsheet"><i>${icon('plus')}</i><span>הוספה</span></button>`;
+    const link = i => `<a href="${i.href}" class="${i.key === on ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`;
+    const add = (tag, attr, ic, t, s, extra = '') => `<${tag} ${attr}><i>${icon(ic)}</i><b>${t}</b><small>${s}</small>${extra}</${tag}>`;
+    return `<nav class="nav nnav" aria-label="ניווט">${it.slice(0, mid).map(link).join('')}${plus}${it.slice(mid).map(link).join('')}</nav>
+      <div class="nshade" data-add-close hidden></div>
+      <section class="nsheet" id="nsheet" role="dialog" aria-label="מה להוסיף?" hidden><h2>מה להוסיף?</h2><div>
+        ${add('a', `href="#/t/tx/new?kind=${encodeURIComponent('הוצאה')}"`, 'wallet', 'הוצאה', 'סופר, בגדים, תשלום')}
+        ${add('a', `href="#/t/tx/new?kind=${encodeURIComponent('הכנסה')}"`, 'coins', 'הכנסה', 'משכורת, החזר, קצבה')}
+        ${add('label', '', 'camera', 'צילום קבלה', 'הסכום נקרא לבד', '<input type="file" accept="image/*" capture="environment" data-receipt-in>')}
+        ${add('a', 'href="#/x/maaser"', 'heart', 'הפרשת מעשר', 'כמה ולמי')}
+      </div></section>`;
   }
+  // פתיחה וסגירה של חלונית ההוספה
+  function addSheet(open) {
+    const s = document.getElementById('nsheet'), b = document.querySelector('[data-add]'), sh = document.querySelector('[data-add-close]');
+    if (!s || !b || s.hidden === !open) return;
+    s.hidden = !open; sh.hidden = !open;
+    b.setAttribute('aria-expanded', open); b.setAttribute('aria-label', open ? 'סגירה' : 'הוספה');
+    document.body.classList.toggle('sheet', open);
+    if (open) s.querySelector('a').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-add]')) addSheet(document.getElementById('nsheet').hidden);
+    else if (e.target.closest('[data-add-close], #nsheet a')) addSheet(false);
+  });
+  document.addEventListener('change', e => { if (e.target.closest('#nsheet')) addSheet(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('sheet')) { addSheet(false); document.querySelector('[data-add]').focus(); } });
+  window.addEventListener('hashchange', () => document.body.classList.remove('sheet'));
   const topHtml = (title, sub, back) => `<header class="top">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="חזרה">${icon('back')}</a>` : ''}
       <div class="top__title"><h1>${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
