@@ -150,14 +150,13 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const m0 = v => (v < 0 ? '−' : '') + (h.money(Math.abs(v)) || h.money(0));
     const bank = h.settings.bank_balance && typeof h.settings.bank_balance.amount === 'number' ? h.settings.bank_balance : null;
     const f = LazyApp.forecast(h), hasF = f.hasHistory && f.dE >= 3 && f.dT - f.dE >= 2;
-    const box = LazyApp.box;
+    const box = LazyApp.box, nd = bank ? LazyApp.nextDays(h) : null;
     const at = bank && bank.at ? new Date(bank.at) : null, two = n => String(n).padStart(2, '0');
     const bankAt = !at || isNaN(at) ? '' : at.toDateString() === now.toDateString() ? `עודכן היום ב-${two(at.getHours())}:${two(at.getMinutes())}` : `עודכן ב-${at.getDate()}/${at.getMonth() + 1}`;
 
     // "דורש טיפול": שורה אחת לכל נושא, במקום פס לכל דבר
     const todo = [];
     const row = (icon, href, title, sub, cls = '') => todo.push(`<li><a class="todo__r ${cls}" href="${href}"><i>${h.icon(icon)}</i><span><b>${title}</b><small>${sub}</small></span>${h.icon('back', 'todo__go')}</a></li>`);
-    if (day <= 8) row('chart', '#/x/summary', `הסיכום של ${h.esc(monthLabel(shiftYm(key, -1)))} מוכן`, 'כמה נכנס, כמה יצא, ואיפה חרגתם');
     if (bank) {
       const up = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).reduce((a, x) => a + x.sum, 0);
       const upAt = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).map(x => new Date(x.date)).sort((x, y) => x - y)[0];
@@ -187,9 +186,10 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     const PART = {
       todo: () => `${todo.length ? `<section class="card todo"><h3>דורש טיפול</h3><ul>${todo.join('')}</ul></section>` : `<p class="todo-ok">${h.icon('check')}אין שום דבר שדורש טיפול</p>`}
       ${LazyApp.passCard ? LazyApp.passCard(h) : ''}`,
+      days: () => LazyApp.daysCard(h),
       advice: () => LazyApp.adviceBox ? LazyApp.adviceBox(h) : '',
       pie: () => LazyApp.homePie ? box('pie', 'chart', 'לאן הלך הכסף', m0(d.spent), LazyApp.homePie(h)) : '',
-      forecast: () => hasF ? box('forecast', 'calendar', 'צפי לסוף החודש', m0(f.end), LazyApp.forecastBox(h), f.end < 0) : '',
+      forecast: () => hasF ? box('forecast', 'calendar', f.end < 0 ? 'החודש ייסגר במינוס' : 'החודש ייסגר בפלוס', m0(f.end), LazyApp.forecastBox(h), f.end < 0) : '',
       bank: () => bank ? box('bank', 'card', 'היתרה בבנק', m0(bank.amount), LazyApp.homeBank(h), bank.amount < 0) : '',
       goal: () => LazyApp.goalBox ? box('goal', 'star', 'יעד חיסכון', goal ? m0(goal) : 'להגדיר', LazyApp.goalBox(h)) : '',
       yearly: () => box('yearly', 'candle', 'חגים ואירועים', upc.length ? h.esc(upc[0].name) : '', upc.length ? yearlyHtml + '<a class="box__all" href="#/t/yearly">לכל השנה</a>' : '<p class="muted">עוד לא הוספתם הוצאות שנתיות.</p><a class="box__all" href="#/t/yearly/new">להוספה</a>'),
@@ -210,10 +210,11 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
       <section class="fin-hero nh" aria-label="מצב הכסף">
         ${bank ? `<div class="nh__top"><small>בבנק עכשיו</small><em>${h.icon('check')}${bankAt}</em></div>
         <b class="${bank.amount < 0 ? 'neg' : ''}"><span class="ltr">${m0(bank.amount)}</span></b>` : `<div class="nh__top"><small>${d.earned >= d.spent ? 'החודש בפלוס' : 'החודש במינוס'}</small></div><b class="${d.earned < d.spent ? 'neg' : ''}"><span class="ltr">${m0(d.earned - d.spent)}</span></b>`}
-        ${hasF ? `<p class="nh__f">עד סוף החודש ${f.end < 0 ? 'צפוי מינוס של בערך' : 'צפוי להישאר בערך'} <strong class="ltr${f.end < 0 ? ' neg' : ''}">${h.money(Math.abs(f.end)) || h.money(0)}</strong></p>` : ''}
+        ${nd ? `<p class="nh__f">${nd.nextInc ? `ההכנסה הבאה: ${+nd.nextInc.at.slice(8)}/${+nd.nextInc.at.slice(5, 7)}, בערך <strong class="ltr">${h.money(Math.round(nd.nextInc.sum))}</strong>` : ''}</p>` : !bank && hasF ? `<p class="nh__f">עד סוף החודש ${f.end < 0 ? 'צפוי מינוס של בערך' : 'צפוי להישאר בערך'} <strong class="ltr${f.end < 0 ? ' neg' : ''}">${h.money(Math.abs(f.end)) || h.money(0)}</strong></p>` : ''}
         ${!d.budget ? `<a class="btn btn--primary btn--sm fin-hero__cta" href="#/x/budget-plan">${h.icon('list')}להגדיר תקציב בלחיצה אחת</a>` : `<a class="nh__bud" href="#/x/budget"><span><strong>${left >= 0 ? 'נשאר בתקציב' : 'מעל התקציב'}</strong><strong class="ltr">${m0(Math.abs(left))}</strong></span>${bar(d.spent, d.budget)}<small>יצאו ${m0(d.spent)} מתוך ${m0(d.budget)} · ${daysLeft > 1 ? `עוד ${daysLeft} ימים` : daysLeft === 1 ? 'מחר אחרון בחודש' : 'היום אחרון בחודש'}</small></a>`}
       </section>
 
+      ${day <= 8 ? LazyApp.month3(h, shiftYm(key, -1), true) : ''}
       ${partsHtml}
       <a class="home-edit" href="#/x/home-edit">${h.icon('edit')}לסדר את מסך הבית</a>`;
   });
@@ -223,6 +224,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
   LazyApp.homeLayout = (() => {
     const ALL = [
       ['todo', 'alert', 'דורש טיפול', 'חריגות, מיון, מעשר, חייבים לנו'],
+      ['days', 'chart', 'הימים הקרובים', 'גרף של היתרה הצפויה בבנק', 'big'],
       ['advice', 'bell', 'מה כדאי לעשות עכשיו', 'עצות לפי הנתונים'],
       ['pie', 'chart', 'לאן הלך הכסף', 'העוגה של החודש', 'box'],
       ['forecast', 'calendar', 'צפי לסוף החודש', 'לפי הקצב עד עכשיו', 'box'],
@@ -660,6 +662,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
         <p>נכנס ${m0(d.earned)} · יצא ${m0(d.spent)}</p>
       </section>
 
+      ${isCur ? '' : LazyApp.month3(h, key)}
       ${LazyApp.checkBox ? LazyApp.checkBox(h, key) : ''}
       <section class="card fin-card"><h3>מול התקציב</h3>
         <div class="io">
@@ -667,7 +670,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
           <div class="out"><small>הוצאתם</small><b class="ltr">${m0(d.spent)}</b></div>
           <div class="net ${budgetLeft < 0 ? 'minus' : 'plus'}"><small>${budgetLeft < 0 ? 'מעל התקציב' : 'חסכתם מהתקציב'}</small><b class="ltr">${m0(Math.abs(budgetLeft))}</b></div>
         </div>
-        ${cmp ? `<p class="sum-cmp">${cmp}</p>` : ''}
+        ${cmp && isCur ? `<p class="sum-cmp">${cmp}</p>` : ''}
       </section>
 
       ${over.length ? `<section class="card fin-card"><h3>איפה חרגתם (${over.length})</h3>
@@ -2211,6 +2214,9 @@ document.addEventListener('submit', async e => {
     const f = LazyApp.forecast(h);
     if (!f.hasHistory || f.dE < 3 || f.dT - f.dE < 2) return '';
     const tips = LazyApp.advice(h).filter(t => t.k !== 'sort'); // המיון כבר מופיע ב"דורש טיפול"
+    // העצה היומית מחושבת לפי התקציב. אם בבנק אין מספיק עד ההכנסה הבאה, אומרים את זה
+    const nd = LazyApp.nextDays(h), dt = tips.find(t => t.k === 'day');
+    if (nd && nd.nextInc && dt) { const n = nd.days.findIndex(x => x.at === nd.nextInc.at) + 1; if (nd.start / n < 50) dt.text = `זה לפי התקציב. בפועל יש בבנק ${nd.start < 0 ? 'מינוס ' : ''}${fmt(nd.start)}, וההכנסה הבאה צפויה רק ב-${+nd.nextInc.at.slice(8)}/${+nd.nextInc.at.slice(5, 7)}. עד אז כדאי לדחות כל קנייה שיכולה לחכות.`; }
     if (!tips.length) return '';
     const ic = { day: 'calendar', over: 'alert', save: 'coins', sort: 'list' };
     const href = t => t.k === 'over' ? `#/t/categories/${h.esc(t.id)}` : t.k === 'sort' ? '#/x/sort' : t.k === 'save' ? '#/x/budget' : '';
@@ -2383,4 +2389,121 @@ document.addEventListener('submit', async e => {
     try { await LazyApp.saveSettings({ save_goal: v, save_goal_from: v ? (h.settings.save_goal_from || P.now()) : '' }); h.toast(v ? 'היעד נשמר' : 'היעד בוטל'); h.render(); }
     catch (err) { h.toast('השמירה נכשלה'); }
   });
+})();
+
+// ---------- הימים הקרובים: כמה צפוי להיות בבנק בכל יום ----------
+(function () {
+  'use strict';
+  const FIX = ['הוצאות קבועות', 'מעשרות וצדקה'];
+  const num = v => +v || 0, D = s => new Date(String(s).slice(0, 10) + 'T12:00:00'), iso = d => d.toLocaleDateString('sv-SE');
+  const add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; }, gap = (a, b) => Math.round((b - a) / 864e5);
+  const med = l => { const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const name = s => String(s || '').replace(/[\d\-\/.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // o: today, balance (לבדיקה על העבר), days
+  LazyApp.nextDays = (h, o = {}) => {
+    const b = h.settings.bank_balance, bal = o.balance != null ? o.balance : b && typeof b.amount === 'number' ? b.amount : null;
+    if (bal === null) return null;
+    const today = D(o.today || iso(new Date())), N = o.days || 28, P = LazyApp.period, tISO = iso(today);
+    const cats = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c])), debit = h.settings.debit_cards || [];
+    const credit = r => { const n = LazyApp.cardOf(r); return r.source === 'כרטיס אשראי' && !!n && !debit.includes(n); };
+    const past = (h.rows.tx || []).filter(r => LazyApp.counted(r) && r.date && r.date.slice(0, 10) <= tISO);
+    if (!past.some(r => gap(D(r.date), today) >= 60)) return null; // פחות מחודשיים: אין על מה להתבסס
+    const isFix = r => r.kind === 'הכנסה' ? !!r.category : FIX.includes((cats[r.category] || {}).group);
+    // מה שחוזר: אותו שם ואותה קטגוריה, לפחות בשניים משלושת החודשים האחרונים
+    const g = {};
+    for (const r of past) if (isFix(r) && gap(D(r.date), today) <= 100) (g[r.kind + '|' + r.category + '|' + name(r.desc)] ||= []).push(r);
+    const ev = [], end = add(today, N);
+    for (const l of Object.values(g)) {
+      const m = {};
+      for (const r of l) { const k = r.date.slice(0, 7); (m[k] ||= { s: 0, top: r }).s += num(r.amount); if (num(r.amount) > num(m[k].top.amount)) m[k].top = r; }
+      const ms = Object.keys(m).sort().slice(-3), last = l.reduce((a, r) => r.date > a.date ? r : a);
+      if (ms.length < 2 || gap(D(last.date), today) > 45) continue;
+      const day = Math.round(med(ms.map(k => D(m[k].top.date).getDate()))), amount = med(ms.map(k => m[k].s));
+      for (let i = -1; i < 3; i++) {
+        const f = new Date(today.getFullYear(), today.getMonth() + i, 1, 12), dim = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
+        let at = new Date(f.getFullYear(), f.getMonth(), Math.min(day, dim), 12);
+        if (l.some(r => Math.abs(gap(D(r.date), at)) <= 12)) continue; // כבר היה
+        if (at <= today) { if (gap(at, today) > 5) continue; at = add(today, 1); } // מאחר בכמה ימים
+        if (at <= end) ev.push({ at: iso(at), inc: last.kind === 'הכנסה', amount, name: (cats[last.category] || {}).name || last.desc, card: credit(last) });
+      }
+    }
+    // קניות ושוטף: לפי אותם ימים בחודש ב-3 החודשים הקודמים, קניות קטנות מ-800 ₪
+    const cur = P.key(tISO), r0 = P.range(cur), pos = Math.round((new Date(today.toDateString()) - r0.from) / 864e5), left = Math.round((r0.to - r0.from) / 864e5) - pos;
+    const soft = past.filter(r => r.kind !== 'הכנסה' && !isFix(r) && num(r.amount) < 800), prev = [1, 2, 3].map(n => P.range(P.shift(cur, -n))).filter(r => past.some(t => D(t.date) < add(r.from, 3)));
+    const seg = (a, z) => { const o = { bank: 0, card: 0 }; if (z <= a || !prev.length) return o; for (const p of prev) for (const r of soft) { const k = gap(new Date(p.from.getTime() + 432e5), D(r.date)); if (k >= a && k < z) o[credit(r) ? 'card' : 'bank'] += num(r.amount); } o.bank /= prev.length * (z - a); o.card /= prev.length * (z - a); return o; };
+    const A = seg(pos + 1, pos + 1 + left), B = seg(0, Math.max(1, N - left));
+    // משיכות מזומן וקניות של 800 ₪ ומעלה: אין להן יום קבוע, אז הסכום החודשי הרגיל (האמצעי) מתחלק על כל הימים
+    const bigs = prev.map(p => past.filter(r => r.kind !== 'הכנסה' && !isFix(r) && num(r.amount) >= 800 && D(r.date) >= p.from && D(r.date) < add(p.to, 1)).reduce((a, r) => a + num(r.amount), 0));
+    const big = o.noBig || !bigs.length ? 0 : med(bigs) / 30;
+    // חיובי האשראי שכבר ידועים, ומה שעוד צפוי להצטבר עד החיוב
+    const up = o.upcoming || Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5).map(x => ({ at: iso(new Date(x.date)), sum: x.sum })).filter(x => x.at > tISO);
+    const chargeDay = up.length ? D(up[0].at).getDate() : 0;
+    const out = []; let v = bal, pend = 0, firm = bal, pendFix = 0;
+    for (let i = 1; i <= N; i++) {
+      const d = add(today, i), k = iso(d), s = i <= left ? A : B, day = { at: k, ev: [], soft: s.bank + big };
+      const toCard = s.card + ev.filter(e => e.at === k && e.card).reduce((a, e) => a + e.amount, 0);
+      if (chargeDay) pendFix += toCard - s.card;
+      if (chargeDay) pend += toCard; else day.soft += toCard;
+      for (const e of ev) if (e.at === k && !e.card) { day.ev.push(e); v += e.inc ? e.amount : -e.amount; }
+      if (chargeDay === d.getDate()) { const known = up.filter(u => u.at === k).reduce((a, u) => a + u.sum, 0), sum = known + pend; pend = 0; if (sum > 0.5) { day.ev.push({ at: k, inc: false, amount: sum, name: 'חיוב האשראי', known }); v -= sum; } }
+      v -= day.soft; day.v = v; for (const e of day.ev) firm += e.inc ? e.amount : -(e.known != null ? e.known + pendFix : e.amount); if (chargeDay === d.getDate()) pendFix = 0; day.firm = firm; out.push(day);
+    }
+    // השפל: לפני יום ההכנסה הגדול הבא. אחריו מתחיל חודש חדש, והצפי כבר פחות מדויק
+    const inc = x => x.ev.reduce((a, e) => a + (e.inc ? e.amount : 0), 0), top = out.reduce((a, x) => inc(x) > inc(a) ? x : a), pi = inc(top) ? out.indexOf(top) : N;
+    const low = out.slice(0, Math.max(1, pi)).reduce((a, x) => x.v < a.v ? x : a), nextInc = out.find(x => inc(x) > 100);
+    return { start: bal, today: tISO, days: out, low, nextInc: nextInc ? { at: nextInc.at, sum: inc(nextInc) } : null };
+  };
+  // הכרטיס בבית: מתי ההכנסה הבאה, ואיך היתרה צפויה לזוז
+  const dm = s => { const [, m, d] = s.split('-'); return +d + '/' + +m; };
+  LazyApp.daysCard = h => {
+    const x = LazyApp.nextDays(h);
+    if (!x) return '';
+    const M = v => (v < 0 ? '−' : '') + (h.money(Math.abs(Math.round(v))) || h.money(0)), about = v => M(Math.round(v / 100) * 100);
+    const pts = [{ at: x.today, v: x.start, firm: x.start, ev: [] }, ...x.days], n = pts.length - 1;
+    const W = 340, H = 200, L = 14, R = 50, T = 14, B = 26, lo = Math.min(0, ...pts.map(p => Math.min(p.v, p.firm))), hi = Math.max(500, ...pts.map(p => Math.max(p.v, p.firm))), pad = (hi - lo) * 0.06;
+    const X = i => W - R - i / n * (W - R - L), Y = v => T + (hi + pad - v) / (hi - lo + 2 * pad) * (H - T - B);
+    // מדרגות: היתרה משתנה ביום מסוים, לא בהדרגה
+    const path = f => pts.map((p, i) => i ? `H${X(i).toFixed(1)}V${Y(p[f]).toFixed(1)}` : `M${X(0).toFixed(1)},${Y(p[f]).toFixed(1)}`).join('');
+    const step = [500, 1000, 2000, 2500, 5000, 10000, 20000, 50000].find(s => (hi - lo) / s <= 4.5) || 100000, ticks = [];
+    for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t);
+    const li = x.days.indexOf(x.low) + 1, k = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US');
+    const xs = [0, 7, 14, 21, 28].filter(i => i <= n);
+    const svg = `<svg class="ch-svg dc__svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="היתרה הצפויה בבנק ב-${n} הימים הקרובים. הכי נמוך ב-${dm(x.low.at)}">
+      ${ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" class="${t ? 'ch-grid' : 'dc__zero'}"/><text x="${W - R + 6}" y="${Y(t) + 4}" class="ch-tick" text-anchor="start" direction="ltr">${k(t)}</text>`).join('')}
+      <path d="${path('firm')}" class="dc__firm"/><path d="${path('v')}" class="dc__line"/>
+      <circle cx="${X(li)}" cy="${Y(x.low.v)}" r="5" class="dc__low${x.low.v < 0 ? ' neg' : ''}"/>
+      ${xs.map((i, j) => `<text x="${X(i)}" y="${H - 7}" class="ch-tick" text-anchor="middle">${i ? dm(pts[i].at) : 'היום'}</text>`).join('')}
+      ${pts.map((p, i) => `<rect x="${(X(i) - (W - R - L) / n / 2).toFixed(1)}" y="${T}" width="${((W - R - L) / n).toFixed(1)}" height="${H - T - B}" fill="transparent"><title>${dm(p.at)}: בערך ${about(p.v)}${p.ev.map(e => `, ${h.esc(e.name)} ${e.inc ? '+' : '−'}${h.money(Math.round(e.amount))}`).join('')}</title></rect>`).join('')}
+    </svg>`;
+    const evs = x.days.flatMap(d => d.ev.map(e => ({ ...e, sum: e.known != null ? e.known : e.amount, at: d.at }))).filter(e => e.sum >= 100 || e.known), rowOf = e => `<li><time>${dm(e.at)}</time><span>${h.esc(e.name)}</span><b class="ltr${e.inc ? ' plus' : ''}">${e.inc ? '+' : '−'}${h.money(Math.round(e.sum))}</b></li>`;
+    const neg = x.low.v < -50;
+    return `<section class="card dc"><h3>הימים הקרובים</h3>
+      ${x.nextInc ? `<p class="dc__next">ההכנסה הבאה: <b>${dm(x.nextInc.at)}, בערך ${M(x.nextInc.sum)}</b><br>עד אז יש בבנק <b class="${x.start < 0 ? 'neg' : ''}">${M(x.start)}</b></p>` : ''}
+      ${svg}
+      <ul class="ch-key"><li><i class="dc__k1"></i>אם מוציאים כרגיל</li><li><i class="dc__k2"></i>רק הקבועים</li></ul>
+      <p class="dc__low-t${neg ? ' neg' : ''}">${h.icon(neg ? 'alert' : 'check')}<span>${neg ? `אם מוציאים כרגיל, ב-${dm(x.low.at)} צפוי מינוס של בערך <b>${about(-x.low.v)}</b>` : `הנקודה הכי נמוכה: ${dm(x.low.at)}, בערך <b>${about(x.low.v)}</b>`}</span></p>
+      ${evs.length ? `<details class="dc__more" data-box="dc"${LazyApp.boxOpen('dc') ? ' open' : ''}><summary>מה צפוי להיכנס ולרדת</summary><ul class="dc__ev">${evs.map(rowOf).join('')}</ul>
+      <p class="muted">לפי הימים והסכומים של החודשים האחרונים. "כרגיל" כולל קניות, מזומן וקניות גדולות לפי הממוצע. זה צפי, לא מספר מדויק.</p></details>` : ''}
+    </section>`;
+  };
+
+  // החודש בשלוש שורות
+  LazyApp.month3 = (h, key, link) => {
+    const P = LazyApp.period, M = v => h.money(Math.abs(Math.round(v))) || h.money(0), cats = Object.fromEntries((h.rows.categories || []).map(c => [c.id, c]));
+    const data = k => { const o = { i: 0, e: 0, by: {} }; for (const r of h.rows.tx || []) { if (!LazyApp.counted(r) || P.txKey(r) !== k) continue; const a = num(r.amount); if (r.kind === 'הכנסה') o.i += a; else { o.e += a; if (r.category) o.by[r.category] = (o.by[r.category] || 0) + a; } } return o; };
+    const a = data(key), was = [1, 2, 3].map(n => data(P.shift(key, -n))).filter(x => x.e > 0);
+    if (!a.i && !a.e) return '';
+    const net = a.i - a.e, soft = Object.keys(a.by).filter(id => cats[id] && !FIX.includes(cats[id].group));
+    const usual = id => was.length ? was.reduce((s, x) => s + (x.by[id] || 0), 0) / was.length : 0;
+    const d = soft.map(id => ({ id, v: a.by[id], d: a.by[id] - usual(id) })), up = d.filter(x => x.d >= 100).sort((x, y) => y.d - x.d)[0];
+    const down = [...new Set(was.flatMap(x => Object.keys(x.by)))].filter(id => cats[id] && !FIX.includes(cats[id].group)).map(id => ({ id, d: usual(id) - (a.by[id] || 0) })).filter(x => x.d >= 100).sort((x, y) => y.d - x.d)[0];
+    const big = soft.sort((x, y) => a.by[y] - a.by[x])[0], nm = id => h.esc(cats[id].name);
+    const li = (ic, cls, t, s) => `<li class="${cls}"><i>${h.icon(ic)}</i><span><b>${t}</b><small>${s}</small></span></li>`;
+    const pv = was.length ? data(P.shift(key, -1)) : null, dv = pv && pv.e ? a.e - pv.e : null;
+    const rows = [!link && dv !== null ? li(dv <= 0 ? 'check' : 'alert', dv <= 0 ? 'ok' : 'bad', Math.abs(dv) < 50 ? 'הוצאתם כמו בחודש הקודם' : `הוצאתם ${M(dv)} ${dv < 0 ? 'פחות' : 'יותר'} מבחודש הקודם`, `${M(a.e)} לעומת ${M(pv.e)}`) : li(net >= 0 ? 'check' : 'alert', net >= 0 ? 'ok' : 'bad', net >= 0 ? `נשארו ${M(net)}` : `יצאו ${M(net)} יותר ממה שנכנס`, `נכנס ${M(a.i)}, יצא ${M(a.e)}`)];
+    if (was.length && up) rows.push(li('chart', 'bad', `${nm(up.id)}: ${M(up.d)} יותר מהרגיל`, up.v - up.d < 1 ? `יצאו ${M(up.v)}. בחודשים הקודמים לא יצא על זה כלום` : `יצאו ${M(up.v)}, בדרך כלל ${M(up.v - up.d)}`));
+    else if (big) rows.push(li('chart', '', `הכי הרבה: ${nm(big)}`, `יצאו ${M(a.by[big])}`));
+    if (was.length && down) rows.push(li('star', 'ok', `${nm(down.id)}: ${M(down.d)} פחות מהרגיל`, a.by[down.id] ? `יצאו ${M(a.by[down.id])}, בדרך כלל ${M(usual(down.id))}` : 'החודש לא יצא על זה כלום'));
+    return `<section class="card m3"><h3>${link ? `הסיכום של ${h.esc(P.label(key))}` : 'החודש בשלוש שורות'}</h3><ul>${rows.join('')}</ul>${link ? `<a class="box__all" href="#/x/summary?m=${key}">לסיכום המלא</a>` : ''}</section>`;
+  };
 })();

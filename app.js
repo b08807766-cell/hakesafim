@@ -303,7 +303,7 @@
     // הדוחות נמצאים בראש מסך "עוד", ובאמצע הסרגל יש כפתור הוספה
     const it = items.filter(i => i.key !== 'x-reports'), mid = Math.ceil(it.length / 2);
     const on = active === 'x-reports' ? 'more' : active;
-    const plus = `<button type="button" class="plus" data-add aria-label="הוספה" aria-expanded="false" aria-controls="nsheet"><i>${icon('plus')}</i><span>הוספה</span></button>`;
+    const plus = `<button type="button" class="navplus" data-add aria-label="הוספה" aria-expanded="false" aria-controls="nsheet"><i>${icon('plus')}</i><span>הוספה</span></button>`;
     const link = i => `<a href="${i.href}" class="${i.key === on ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`;
     const add = (tag, attr, ic, t, s, extra = '') => `<${tag} ${attr}><i>${icon(ic)}</i><b>${t}</b><small>${s}</small>${extra}</${tag}>`;
     return `<nav class="nav nnav" aria-label="ניווט">${it.slice(0, mid).map(link).join('')}${plus}${it.slice(mid).map(link).join('')}</nav>
