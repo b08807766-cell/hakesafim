@@ -1474,7 +1474,9 @@ document.addEventListener('click', async e => {
     const line = r => `<a class="sum-tx" href="#/t/tx/${h.esc(r.id)}"><span><b>${h.esc(r.desc || 'בלי תיאור')}</b><small>${h.esc(dm(r))} · ${r.count === 'החזר שקיבלנו' ? 'החזר' : 'הוצאה'}</small></span><b class="ltr" style="color:${r.count === 'החזר שקיבלנו' ? 'var(--c-green)' : 'inherit'}">${r.count === 'החזר שקיבלנו' ? '+' : '−'}${fmt(r.amount)}</b></a>`;
     const card = (x, isOpen) => `<details class="mz-hist"${isOpen && open.length === 1 ? ' open' : ''}><summary><b>${h.esc(x.n)}</b><span class="ltr" style="color:${isOpen ? 'var(--c-red)' : 'var(--c-green)'}">${isOpen ? 'חייבים ' + fmt(x.open) : 'הוחזר הכל'}</span></summary>
       <p class="muted" style="margin:0 0 6px">הוצאתם ${fmt(x.out)} · הוחזר ${fmt(x.back)}</p>
-      ${x.rows.sort((a, b) => dateOf(b).localeCompare(dateOf(a))).map(line).join('')}</details>`;
+      ${x.rows.sort((a, b) => dateOf(b).localeCompare(dateOf(a))).map(line).join('')}
+      <button type="button" class="chip-btn ow-ren-b" data-ow-ren aria-expanded="false">${h.icon('edit')}החלפת שם</button>
+      <form class="tl__in ow-ren" data-ow-name="${h.esc(x.n)}" hidden><input value="${x.n === 'בלי שם' ? '' : h.esc(x.n)}" maxlength="60" autocomplete="off" aria-label="השם החדש" placeholder="השם החדש"><button>שמירה</button></form></details>`;
     const skipMonth = (h.rows.tx || []).filter(r => r.count === 'לא נספר' && P.key(dateOf(r)) === P.now());
     return `${h.top('חייבים לנו', 'כסף שהוצאתם ויחזירו לכם', '#/')}
       ${LazyApp.passCard(h)}
@@ -1503,6 +1505,30 @@ document.addEventListener('click', async e => {
       </form>`;
   });
 
+  // החלפת שם: מעדכן את כל ההוצאות וההחזרים של אותו אדם ביחד, כדי שההחזר ימשיך לרדת מהחוב
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-ow-ren]'); if (!b) return;
+    const f = b.nextElementSibling, i = f.querySelector('input');
+    f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden));
+    if (!f.hidden) { i.focus(); i.select(); }
+  });
+  let renaming = false;
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-ow-name]'); if (!f) return;
+    e.preventDefault();
+    const h = LazyApp.helpers, was = f.dataset.owName, now = f.querySelector('input').value.trim().replace(/\s+/g, ' ');
+    if (renaming) return;
+    if (!now) { h.toast('צריך לכתוב שם'); return; }
+    if (now === was) { f.hidden = true; f.previousElementSibling.setAttribute('aria-expanded', 'false'); return; }
+    const gs = groups(h), g = gs.find(x => x.n === was); if (!g) return;
+    if (gs.some(x => x.n === now) && !confirm(`השם "${now}" כבר קיים. לאחד את שניהם לחשבון אחד?`)) return;
+    renaming = true;
+    let bad = 0;
+    for (const r of g.rows) { try { await h.save('tx', { ...r, owed_by: now }); } catch { bad++; } }
+    renaming = false; h.render();
+    const d = [...document.querySelectorAll('[data-ow-name]')].find(x => x.dataset.owName === now); if (d) d.closest('details').open = true;
+    setTimeout(() => h.toast(bad ? 'חלק מהשורות לא נשמרו. אפשר לנסות שוב' : 'השם הוחלף'), 30);
+  });
   async function setCount(id, count, owed_by) {
     const h = LazyApp.helpers;
     const r = (h.rows.tx || []).find(x => x.id === id);

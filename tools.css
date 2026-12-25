@@ -13,3 +13,4 @@ a.tl__r{color:inherit;text-decoration:none}a.tl__btn{text-decoration:none}.tl__c
 .tl__in input:focus-visible,.tl__in button:focus-visible,.tl__btn:focus-visible,.tl__chips a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.tl__r .red{color:var(--c-red)}
 @media(min-width:960px){.sim__o{top:80px}.sim label{max-width:680px}}
 .tl{grid-template-columns:minmax(0,1fr)}.tl__r span{min-width:0;overflow-wrap:anywhere}
+.ow-ren-b{display:inline-flex;align-items:center;gap:7px;min-height:46px;margin-top:12px;font-size:16px}.ow-ren-b svg{width:19px;height:19px}.tl__in.ow-ren{margin:10px 0 0}.ow-ren[hidden]{display:none}
