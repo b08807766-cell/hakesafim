@@ -20,7 +20,7 @@
   const THEMES = {
     'lime-glass': { label: 'כהה וזוהר', sw: ['#2C303D', '#3A4052', '#F3F5FA', '#C6F432'] },
     'noir': { label: 'שחור וזהב', sw: ['#0B0B0D', '#141417', '#F2EDE3', '#C9A45C'] },
-    'mint-finance': { label: 'ירוק ושמנת', sw: ['#F6F3EC', '#FFFFFF', '#0B5F54', '#0B7A6B'] },
+    'mint-finance': { label: 'כחול ושמנת', sw: ['#F6F3EC', '#FFFFFF', '#17479A', '#1D5FC4'] },
     'clean-pro': { label: 'נקי ומקצועי', sw: ['#F4F5F7', '#FFFFFF', '#111827', '#2563EB'] },
     'bold-dark': { label: 'כהה ונועז', sw: ['#0C0C0F', '#18181D', '#F4F4F6', '#FFE14D'] },
     'soft-air': { label: 'רך ואוורירי', sw: ['#EEECF5', '#FFFFFF', '#1F1C2E', '#5B5BD6'] },

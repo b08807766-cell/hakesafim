@@ -1,7 +1,7 @@
 /* ---------- עיצוב שמנת וירוק: צבעים, תפריט צד, חיפוש בכל מקום, חלון העוזר ---------- */
-[data-theme="mint-finance"]{--bg:#F6F3EC;--bg-fx:none;--surface:#FFFFFF;--surface-2:#F3EFE6;--text:#1D2230;--muted:#5F6573;--line:#E6E0D3;--accent:#0B7A6B;--on-accent:#fff;--hero:#0B5F54;--on-hero:#fff;--radius:14px;--radius-lg:18px;--shadow:none;--nav-bg:#fff;--nav-text:#5F6573;--nav-active:#0B7A6B;--font-head:'Assistant','Heebo',sans-serif;--head-weight:800;--soft:#E2EEEA;--soft-line:#9CCBC0;--hd:#22403A}
+[data-theme="mint-finance"]{--bg:#F6F3EC;--bg-fx:none;--surface:#FFFFFF;--surface-2:#F3EFE6;--text:#1D2230;--muted:#5F6573;--line:#E6E0D3;--accent:#1D5FC4;--on-accent:#fff;--hero:#17479A;--on-hero:#fff;--radius:14px;--radius-lg:18px;--shadow:none;--nav-bg:#fff;--nav-text:#5F6573;--nav-active:#1D5FC4;--font-head:'Assistant','Heebo',sans-serif;--head-weight:800;--soft:#E4ECF9;--soft-line:#A3BFEA;--hd:#1F3557}
 [data-theme="mint-finance"] body{font-family:'Assistant','Heebo',system-ui,sans-serif;font-size:17px}
-.fin-hero small,.bar i{letter-spacing:0}.fin-hero .bar i{background:#6FE0CB}.fin-hero .bar i.over{background:#FFB4A8}
+.fin-hero small,.bar i{letter-spacing:0}.fin-hero .bar i{background:#9CC4FF}.fin-hero .bar i.over{background:#FFB4A8}
 .card,.day-of,.box,.v2-box,.v2-home{box-shadow:none!important;border:1px solid var(--line)}
 .day-of{padding:14px 16px}.todo__r.bad i{border-radius:12px}
 /* ראש המסך */
@@ -15,13 +15,13 @@
 .top--home .top__title,.top .avatar{display:none}
 /* הסרגל למטה */
 .nav.nnav{padding-top:0}.nav.nnav a{border-radius:0;padding-top:12px;border-top:3px solid transparent;font-size:14px;font-weight:600}.nav.nnav a.on{border-top-color:var(--accent);font-weight:800}
-.navplus i{width:58px;height:58px;margin-top:-20px;background:linear-gradient(160deg,#0B7A6B,#1FA38E);color:#fff}
+.navplus i{width:58px;height:58px;margin-top:-20px;background:linear-gradient(160deg,#1D5FC4,#5B93EE);color:#fff}
 /* העוזר */
 .ask-fab{display:flex;width:auto;height:50px;padding:5px 5px 5px 16px;gap:9px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--text);box-shadow:0 6px 20px rgb(29 34 48/.16)}
 .ask-fab[hidden]{display:none}.ask-fab svg{width:38px;height:38px;padding:8px;border-radius:50%;background:var(--accent);color:var(--on-accent)}.ask-fab span{font-size:16px;font-weight:700}
 .ask-fab.is-side{transform:translateX(calc(100% - 44px))}
-.ask-pop header{background:var(--hd);color:#fff;border:0;padding:18px}.ask-pop header small{color:#C9DCD6;font-size:16px}.ask-pop header a{color:#8FE3D2;font-size:16px}
-.ask-pop header::before{content:'';flex:none;width:48px;height:48px;margin-inline-end:6px;border-radius:50%;background:#43D0A5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312302A' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.5a7.500 7.500 0 0 1-7.500 7.500H5l1.600-2.700A7.500 7.500 0 1 1 20 11.500z'/%3E%3C/svg%3E") center/27px no-repeat}
+.ask-pop header{background:var(--hd);color:#fff;border:0;padding:18px}.ask-pop header small{color:#CBD8EC;font-size:16px}.ask-pop header a{color:#A9CBFF;font-size:16px}
+.ask-pop header::before{content:'';flex:none;width:48px;height:48px;margin-inline-end:6px;border-radius:50%;background:#9CC4FF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317305A' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11.5a7.500 7.500 0 0 1-7.500 7.500H5l1.600-2.700A7.500 7.500 0 1 1 20 11.500z'/%3E%3C/svg%3E") center/27px no-repeat}
 @media(max-width:699px){.ask-pop{height:100dvh;border-radius:0}.ask-pop header a{display:none}}
 /* תפריט הצד */
 .gshade{position:fixed;inset:0;z-index:60;background:rgb(18 30 27/.55)}.gshade[hidden]{display:none}

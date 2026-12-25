@@ -541,7 +541,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
 
   function compositionChart(h, items, total, mid = 'סה"כ הוצאות', ariaWhat = 'ההוצאות') {
     if (!items.length || total <= 0) return '';
-    const PIE = ['#0B7A6B', '#F47230', '#2E7DE0', '#F2A600', '#E25F8F', '#12805C', '#7A5AF8', '#B5651D'];
+    const PIE = ['#1D5FC4', '#F47230', '#0FA3B8', '#F2A600', '#E25F8F', '#12805C', '#7A5AF8', '#B5651D'];
     const top = items.slice(0, 8);
     const rest = items.slice(8).reduce((a, x) => a + x.used, 0);
     const parts = top.map((x, i) => ({ name: x.c.name, id: x.c.id, v: x.used, color: PIE[i] }));
