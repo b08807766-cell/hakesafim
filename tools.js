@@ -39,9 +39,17 @@
     const list=(h.rows.insurance||[]).map(r=>{const s=r.bank&&subs.find(x=>x.name===r.bank&&!used.has(x.key));if(s)used.add(s.key);return{r,name:r.name,month:s?s.month:num(r.monthly),s}});
     return list.concat(subs.filter(x=>!used.has(x.key)).map(s=>({name:s.name,month:s.month,s})));
   };
+  // מה ששולם בפועל בחודש הנוכחי: כל מה שבקטגוריית ביטוח, וגם ביטוח שנרשם ידנית לפי השם שלו בבנק
+  LazyApp.insurePaid=h=>{
+    const ids=new Set((h.rows.categories||[]).filter(c=>/ביטוח/.test(c.name)).map(c=>c.id)),bank=(h.rows.insurance||[]).map(r=>String(r.bank||'').trim()).filter(b=>b.length>2),k=P.now(),t=today();
+    const of=key=>(h.rows.tx||[]).filter(r=>r.kind!=='הכנסה'&&LazyApp.counted(r)&&P.txKey(r)===key&&day(r.date)<=t&&(ids.has(r.category)||bank.some(b=>String(r.desc||'').includes(b)))),rows=of(k).sort((a,b)=>day(b.date).localeCompare(day(a.date)));
+    const wait=LazyApp.insure(h).filter(x=>x.s&&!x.s.by[k]);
+    return{rows,prev:of(P.shift(k,-1)).reduce((a,r)=>a+num(r.amount),0),sum:rows.reduce((a,r)=>a+num(r.amount),0),wait,waitSum:wait.reduce((a,x)=>a+x.month,0),from:P.range(k).from.toLocaleDateString('sv-SE')};
+  };
   LazyApp.view('list:insurance',(p,h)=>{
-    const l=LazyApp.insure(h).sort((a,b)=>b.month-a.month),mon=l.reduce((a,x)=>a+x.month,0),t=today();
-    return page('ביטוחים','מה משלמים, ומתי מתחדש',`${hero('משלמים על ביטוחים',m(mon),`בחודש, ${m(mon*12)} בשנה`)}
+    const l=LazyApp.insure(h).sort((a,b)=>b.month-a.month),mon=l.reduce((a,x)=>a+x.month,0),t=today(),pd=LazyApp.insurePaid(h);
+    return page('ביטוחים','מה משלמים, ומתי מתחדש',`${hero('סה"כ שילמתם החודש',m(pd.sum),`מ-${dm(pd.from)} עד היום${pd.waitSum>0.5?`. עוד צפוי לרדת: ${m(pd.waitSum)}`:''}`,two('בחודש הקודם',m(pd.prev),'בשנה, בערך',m(mon*12)))}
+      ${card('מה ירד החודש',pd.rows.map(r=>row('check',E(r.desc||'ביטוח'),`ב-${dm(day(r.date))}`,m(num(r.amount)),`#/t/tx/${E(r.id)}`)).join('')+pd.wait.map(x=>row('calendar',E(x.name),`עוד לא ירד. בפעם הקודמת ירד ב-${dm(day(x.s.last.date))}`,m(x.month))).join('')||'<p>עוד לא ירד החודש תשלום על ביטוח.</p>')}
       ${card('הביטוחים שלנו',l.map(x=>{if(!x.r)return row('shield',E(x.name),'נמצא לבד. ללחוץ כדי להוסיף סוג ותאריך חידוש',m(x.month),`#/t/insurance/new?name=${encodeURIComponent(x.name)}&bank=${encodeURIComponent(x.name)}&monthly=${Math.round(x.month)}`);
         const n=x.r.renew?yearNext(day(x.r.renew),t):'';return row('shield',E(x.name),[E(x.r.kind||''),n?`מתחדש ב-${dm(n)}, ${inD(gap(t,n))}`:'חסר תאריך חידוש'].filter(Boolean).join('<br>'),x.month?m(x.month):null,`#/t/insurance/${E(x.r.id)}`)}).join('')||'<p>עוד לא נמצאו ביטוחים. אפשר להוסיף בלחיצה.</p>')}
       ${btn('הוספת ביטוח','#/t/insurance/new')}
@@ -49,6 +57,7 @@
 
   // ---------- יעדי חיסכון ----------
   const goalOf=x=>{const left=Math.max(0,num(x.target)-num(x.saved)),t=today(),by=day(x.by);return{left,late:left>0&&by&&by<=t,per:left&&by&&by>t?left/months(t,by):0}};
+  LazyApp.goalOf=goalOf;LazyApp.yearNext=yearNext;LazyApp.eventPer=x=>Math.max(0,(num(x.target)||num(x.expected))-num(x.saved))/months(today(),day(x.when));
   LazyApp.view('list:goals',(p,h)=>{
     const g=(h.rows.goals||[]).map(x=>({x,...goalOf(x)})).sort((a,b)=>(!a.left)-(!b.left)||String(a.x.by||'9').localeCompare(String(b.x.by||'9'))),per=g.reduce((a,x)=>a+x.per,0);
     return page('יעדי חיסכון','על מה חוסכים, וכמה לשים בצד',`${g.length?hero(per?'לשים בצד כל חודש':'חסכתם עד עכשיו',m(per||g.reduce((a,y)=>a+num(y.x.saved),0)),'לכל היעדים ביחד'):card('על מה תרצו לחסוך?','<p>רושמים מטרה, סכום ותאריך, ורואים כמה לשים בצד כל חודש.</p>')}

@@ -292,6 +292,10 @@
       return { t: `בערך ${F(room / o.left)} ליום. עד סוף החודש זה יוצא ${F(room)} לקניות ולשוטף.${td ? ` היום כבר יצאו ${F(td)}.` : ''}`, rows: lookRows(o).filter(x => x.l !== 'קניות ושוטף'), note: `בדרך כלל יוצאים בימים האלה ${F(o.varr / o.left)} ליום.${o.b ? ' חישבתי לפי הכסף שבאמת בבנק, ולכן זה יכול להיות שונה מהעצה שבמסך הבית.' : ''}` };
     }
 
+    // המסכים החדשים: יעדים, ביטוחים, תזכורות, נכסים וחובות
+    const pl = plan(q, h, t);
+    if (pl) return pl;
+
     // מעשר, חובות, עצות, מיון
     if (has(/מעשר|חומש/) && LazyApp.maaser && !has(SPEND) && !has(/הפרשנו|הפרשתי/)) {
       const m = LazyApp.maaser.calc(h);
@@ -423,6 +427,54 @@
   const plain = x => String(x == null ? '' : x).replace(/<br>/g, '. ').replace(/<[^>]+>/g, '').replace(/[\u2066\u2069\u2060]/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const hide = x => String(x).replace(/\d{5,}/g, '#').replace(/\s+/g, ' ').trim().slice(0, 60);
   const R0 = n => Math.round(num(n));
+  // החגים הבאים לפי הלוח העברי, כדי ש"עד פסח" יהיה תאריך אמיתי ולא ניחוש
+  let hol = null;
+  function holidays() {
+    const today = iso(day0());
+    if (hol && hol.d === today) return hol.t;
+    const W = { 'Nisan 15': 'פסח', 'Tishri 1': 'ראש השנה', 'Tishri 15': 'סוכות', 'Kislev 25': 'חנוכה', 'Adar 14': 'פורים', 'Adar II 14': 'פורים', 'Sivan 6': 'שבועות' }, out = {};
+    try { const f = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long' }); for (let i = 0; i < 390; i++) { const d = day0(i), x = {}; for (const y of f.formatToParts(d)) x[y.type] = y.value; const n = W[`${x.month} ${x.day}`]; if (n && !out[n]) out[n] = iso(d); } } catch { return ''; }
+    return (hol = { d: today, t: Object.entries(out).map(([n, d]) => `${n} ${d}`).join(', ') }).t;
+  }
+  // שאלה על אחד המסכים החדשים: התשובה מחושבת כאן, בלי ניסוח של הבינה
+  function plan(q, h, t) {
+    const has = re => re.test(q), spend = has(/ (?:יצא|יצאו|הוצאתי|הוצאנו|שילמתי|שילמנו|עלה|עלו|ירד|ירדו|קנינו|קניתי) /), now = !t || t.key === P.now();
+    if (!LazyApp.goalOf) return null;
+    if (has(/ ה?תזכורת | ה?תזכורות /)) return PLAN.reminders(h);
+    if (has(/ביטוח/) && !has(/לאומי|תקציב|חרג/) && now) return PLAN.insurance(h, has(/מתחדש|חידוש|מתחדשים/));
+    if (has(/שווי ה?נקי| ה?נכסים |כמה אנחנו שווים/) || has(/(?:אנחנו|אני) חייב| ה?הלוואות /)) return PLAN.assets(h);
+    if (has(/להפריש|קופה|קופת|לשים בצד/) && has(/ ל?ב?ה?(?:חג|חגים|אירועים) /)) return PLAN.events(h);
+    if (spend || has(/תקציב/)) return null;
+    const g = goalsIn(h, q);
+    return has(/ ה?יעדים | יעדי |קרן חירום/) || (has(/חסר|נשאר|יעד|חסכנו|חסכתי/) && g.length) ? PLAN.goals(h, g) : null;
+  }
+  // תשובות על המסכים החדשים. אותו חישוב כמו במסכים עצמם (tools.js)
+  const goalsIn = (h, q) => (h.rows.goals || []).filter(g => norm(g.name).trim().split(' ').some(w => w.length > 2 && new RegExp(` (?:ו|ל|ב|ה|של|לה)?${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?= )`).test(q)));
+  const PLAN = {
+    goals(h, only) {
+      const l = (only && only.length ? only : h.rows.goals || []).map(x => ({ x, ...LazyApp.goalOf(x) })), per = l.reduce((a, g) => a + g.per, 0), one = l.length === 1 && l[0], link = { href: '#/t/goals', t: 'ליעדי החיסכון' };
+      if (!l.length) return { t: 'עוד לא רשום אצלכם יעד חיסכון.', link };
+      return { t: one ? (one.left ? `ליעד "${E(one.x.name)}" חסרים ${F(one.left)}.${one.per ? ` כדי להגיע בזמן: ${F(one.per)} בחודש.` : ''}` : `הגעתם ליעד "${E(one.x.name)}".`) : per ? `לכל היעדים ביחד צריך לשים בצד ${F(per)} בחודש.` : 'אלה היעדים שלכם:', rows: l.map(g => ({ l: g.x.name, s: `יש ${plain(F(num(g.x.saved)))} מתוך ${plain(F(num(g.x.target)))}${g.x.by ? `, עד ${dmy(String(g.x.by).slice(0, 10))}` : ', בלי תאריך יעד'}${g.per ? `, ${plain(F(g.per))} בחודש` : ''}`, v: g.left ? 'חסרים ' + F(g.left) : 'הושלם', href: '#/t/goals/' + g.x.id })), link };
+    },
+    insurance(h, renew) {
+      const p = LazyApp.insurePaid(h), l = LazyApp.insure(h), mon = l.reduce((a, x) => a + x.month, 0), today = iso(day0());
+      const nr = l.filter(x => x.r && x.r.renew).map(x => ({ n: x.name, d: LazyApp.yearNext(String(x.r.renew).slice(0, 10), today) })).sort((a, b) => a.d.localeCompare(b.d));
+      return { t: renew ? (nr.length ? `החידוש הקרוב: ${E(nr[0].n)}, ב-${dmy(nr[0].d)}.` : 'עוד לא רשום תאריך חידוש לאף ביטוח. אפשר לכתוב לי, למשל: "הביטוח של הפניקס מתחדש ב-1 במאי".') : `החודש שילמתם על ביטוחים ${F(p.sum)}.${p.waitSum > 0.5 ? ` עוד צפוי לרדת ${F(p.waitSum)}.` : ''} בחודש הקודם: ${F(p.prev)}. בחודש רגיל: ${F(mon)}.`, rows: l.map(x => ({ l: x.name, s: x.r && x.r.renew ? `מתחדש ב-${dmy(LazyApp.yearNext(String(x.r.renew).slice(0, 10), today))}` : 'חסר תאריך חידוש', v: x.month ? F(x.month) : '' })), link: { href: '#/t/insurance', t: 'לביטוחים' } };
+    },
+    reminders(h) {
+      const now = LazyApp.reminders.open(h), tm = iso(day0(1)), nx = (h.rows.reminders || []).map(r => ({ r, at: LazyApp.reminders.occ(r, tm) })).filter(x => x.at).sort((a, b) => a.at.localeCompare(b.at)), row = (x, s) => ({ l: x.r.name, s: s + (x.r.repeat || 'פעם אחת'), v: dmy(x.at), href: '#/t/reminders/' + x.r.id });
+      return { t: now.length ? `${cnt(now.length, 'תזכורת אחת מחכה', 'תזכורות מחכות')} עכשיו.` : nx.length ? `התזכורת הבאה: ${E(nx[0].r.name)}, ב-${dmy(nx[0].at)}.` : 'אין תזכורות קרובות.', rows: [...now.map(x => row(x, 'מחכה עכשיו, ')), ...nx.slice(0, 8).map(x => row(x, ''))], link: { href: '#/t/reminders', t: 'לתזכורות' } };
+    },
+    assets(h) {
+      const b = bankOf(h), a = h.rows.assets || [], d = (h.rows.debts || []).filter(x => x.urgency !== 'נסגר'), bank = b ? b.amount : 0, has = a.reduce((s, x) => s + num(x.value), 0) + Math.max(0, bank), owe = d.reduce((s, x) => s + LazyApp.debtLeft(x), 0) + Math.max(0, -bank);
+      return { t: `השווי הנקי: ${F(has - owe)}. יש ${F(has)}, וחייבים ${F(owe)}.`, rows: [...(b ? [{ l: 'בבנק', v: F(bank) }] : []), ...a.map(x => ({ l: x.name, s: x.type || '', v: num(x.value) ? F(num(x.value)) : 'חסר סכום' })), ...d.map(x => ({ l: x.lender, s: num(x.left) ? `חוב, נשארו ${num(x.left)} תשלומים` : 'חוב', v: LazyApp.debtLeft(x) ? '−' + abs(LazyApp.debtLeft(x)) : 'חסר סכום', c: 'neg' }))], note: a.length || d.length ? '' : 'עוד לא רשומים נכסים או חובות, אז זה רק מה שבבנק.', link: { href: '#/t/assets', t: 'לנכסים ושווי נקי' } };
+    },
+    events(h) {
+      const today = iso(day0()), l = (h.rows.yearly || []).filter(y => y.kind !== 'הכנסה' && y.when && String(y.when) >= today).sort((a, b) => a.when.localeCompare(b.when)), am = y => num(y.target) || num(y.expected);
+      const miss = l.filter(y => !am(y)).length;
+      return { t: miss && miss === l.length ? 'עוד אי אפשר לחשב כמה להפריש, כי לאף אירוע לא רשום סכום.' : `להפריש לקופת החגים והאירועים: ${F(l.reduce((s, y) => s + LazyApp.eventPer(y), 0))} בחודש.${miss ? ` ל${miss === 1 ? 'אירוע אחד' : `-${miss} אירועים`} עוד חסר סכום.` : ''}`, rows: l.map(y => ({ l: y.name, s: `${dmy(y.when)}${num(y.saved) ? `, כבר בצד ${plain(F(num(y.saved)))}` : ''}${am(y) ? `, ${plain(F(LazyApp.eventPer(y)))} בחודש` : ''}`, v: am(y) ? F(am(y)) : 'חסר סכום' })), link: { href: '#/t/yearly', t: 'לקופה לחגים' } };
+    }
+  };
   const D8 = /^\d{4}-\d{2}-\d{2}$/, M6 = /^\d{4}-\d{2}$/;
   const budOf = c => num(c.target) || num(c.now);
   const line = (r, nm) => `${dOf(r)} ${dayName(dOf(r))} | ${r.kind === 'הכנסה' ? '+' : '-'}${Math.round(num(r.amount) * 100) / 100} | ${hide(title(r))} | ${nm[r.category] || 'בלי קטגוריה'} | ${r.account || 'ידני'}${LazyApp.counted(r) ? '' : ' | ' + r.count}`;
@@ -444,7 +496,9 @@
       `צפי לסוף החודש: ${R0(o.end)}${b ? ' בבנק' : ''}. מורכב מ: ${lookRows(o).map(x => `${x.l}${x.s ? ` (${x.s})` : ''} ${plain(x.v)}`).join('; ')}. מותר לקניות ולשוטף עד סוף החודש: ${R0(o.end + o.varr - g)}, כלומר ${R0((o.end + o.varr - g) / o.left)} ליום ל-${o.left} ימים.`,
       `בחודש טיפוסי (6 חודשים אחרונים) נשאר: ${R0(avgLeft(h))}. יעד חיסכון חודשי: ${g || 'לא הוגדר'}.`,
       `קטגוריות הוצאה, יצא החודש/תקציב: ${cats.filter(c => budOf(c) || total(pick(h, t, { cats: [c] }, 'exp'))).map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'exp')))}/${R0(budOf(c)) || '-'}`).join('; ')}.`,
-      `קטגוריות הכנסה: ${inc.map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'inc')))}`).join('; ')}.`
+      `קטגוריות הכנסה: ${inc.map(c => `${c.name} ${R0(total(pick(h, t, { cats: [c] }, 'inc')))}`).join('; ')}.`,
+      `החגים הבאים: ${holidays()}. "עד החג" הוא היום שלפניו.`,
+      `רשום גם: יעדי חיסכון: ${(h.rows.goals || []).slice(0, 6).map(x => x.name).join(', ') || 'אין'}. תזכורות: ${(h.rows.reminders || []).slice(0, 8).map(x => x.name).join(', ') || 'אין'}. ביטוחים: ${LazyApp.insure ? LazyApp.insure(h).slice(0, 6).map(x => x.name).join(', ') || 'אין' : ''}. נכסים: ${(h.rows.assets || []).slice(0, 6).map(x => x.name).join(', ') || 'אין'}. חובות: ${(h.rows.debts || []).slice(0, 6).map(x => x.lender).join(', ') || 'אין'}. לפרטים ולסכומים: info.`
     ].join('\n');
   }
 
@@ -472,9 +526,10 @@
     return drafts[id] = { id, state: 'open', cat: cat ? cat.name : '', dup: dup ? { t: title(dup), d: dOf(dup) } : null, row: { kind, amount, desc, date, source: 'ידני', count: 'רגיל', ...(cat ? { category: cat.id } : {}), ...(a.who === 'אשתי' || a.who === 'אני' ? { who: a.who } : {}), ...(a.note ? { notes: String(a.note).slice(0, 200) } : {}) } };
   }
   const first = d => norm(d.row.desc).trim().split(' ')[0];
-  const draftsAnswer = l => l[0].fix ? { t: l.some(d => d.state === 'pick') ? 'מצאתי כמה תנועות. לאיזו התכוונתם?' : 'זה השינוי שהכנתי. לשמור?', drafts: l, noFb: true } : ({ t: l.length > 1 ? 'הכנתי את התנועות. לשמור אותן?' : `הכנתי את ה${l[0].row.kind}. לשמור?`, drafts: l, noFb: true });
-  const draftText = d => d.fix ? fixText(d) : `${d.row.kind}: ${d.row.desc}, ${R0(d.row.amount)} ₪, ${d.cat || 'בלי קטגוריה'}, ${d.row.date}, ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל', edit: 'נפתח לעריכה' }[d.state]}`;
+  const draftsAnswer = l => l[0].item ? { t: l[0].before ? 'זה השינוי שהכנתי. לשמור?' : `הכנתי ${l.length > 1 ? 'את הרישומים' : `${KIND[l[0].item].one}`}. לשמור?`, drafts: l, noFb: true } : l[0].fix ? { t: l.some(d => d.state === 'pick') ? 'מצאתי כמה תנועות. לאיזו התכוונתם?' : 'זה השינוי שהכנתי. לשמור?', drafts: l, noFb: true } : ({ t: l.length > 1 ? 'הכנתי את התנועות. לשמור אותן?' : `הכנתי את ה${l[0].row.kind}. לשמור?`, drafts: l, noFb: true });
+  const draftText = d => d.item ? itemText(d) : d.fix ? fixText(d) : `${d.row.kind}: ${d.row.desc}, ${R0(d.row.amount)} ₪, ${d.cat || 'בלי קטגוריה'}, ${d.row.date}, ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל', edit: 'נפתח לעריכה' }[d.state]}`;
   function draftHtml(d, i) {
+    if (d.item) return itemHtml(d);
     if (d.fix) return fixHtml(d);
     const r = d.row, inc = r.kind === 'הכנסה', p = new URLSearchParams({ kind: r.kind, amount: r.amount, desc: r.desc, date: r.date, ...(r.category ? { category: r.category } : {}), ...(r.who ? { who: r.who } : {}), ...(r.notes ? { notes: r.notes } : {}) });
     return `<div class="ask__draft ask__draft--${d.state}"><div class="ask__dtop"><span><b>${E(r.desc)}</b><small>${E(d.cat || 'בלי קטגוריה, יחכה במיון המהיר')} · ${dayName(r.date)}, ${dm(r.date)}${r.who ? ' · ' + E(r.who) : ''}</small></span><em class="${inc ? 'pos' : ''} ltr">${inc ? '+' : '−'}${abs(r.amount).replace(/[\d,]+(?=\u2069)/, r.amount.toLocaleString('en-US'))}</em></div>
@@ -490,7 +545,8 @@
     if (act === 'pick') { const r = d.rows.find(x => x.id === el.dataset.row); if (r) { d.rows = [r]; d.state = 'open'; draw(); } return; }
     d.busy = true; el.disabled = true;
     try {
-      if (d.fix) await fixDo(d, act, h);
+      if (d.item) await itemDo(d, act, h);
+      else if (d.fix) await fixDo(d, act, h);
       else if (act === 'save' && d.state === 'open') { const s = await h.save('tx', { ...d.row }); d.saved = s.id; d.state = 'saved'; }
       else if (act === 'undo' && d.state === 'saved') { await h.remove('tx', d.saved); d.state = 'off'; }
       if (!document.querySelector('.ask-pop.is-on') && !/^#\/x\/ask/.test(location.hash)) return;
@@ -498,6 +554,85 @@
       h.toast(d.state === 'saved' ? 'נשמר' : 'השמירה בוטלה');
     } catch (e) { console.error(e); h.toast('לא הצלחתי לשמור. בדקו את החיבור לאינטרנט ונסו שוב'); }
     finally { d.busy = false; draw(); }
+  }
+  // רישום של יעד, תזכורת, ביטוח, נכס או חוב. גם כאן רק טיוטה, ושום דבר לא נשמר בלי לחיצה
+  const KIND = {
+    goal: { table: 'goals', one: 'יעד חיסכון', name: 'name', f: { target: 'כמה צריך', saved: 'כבר יש', by: 'עד מתי', notes: 'הערות' } },
+    reminder: { table: 'reminders', one: 'תזכורת', name: 'name', f: { date: 'מתי', repeat: 'כל כמה זמן', done: 'טופלה עד', notes: 'הערות' } },
+    insurance: { table: 'insurance', one: 'ביטוח', name: 'name', f: { kind: 'סוג', monthly: 'לחודש', renew: 'מתי מתחדש', notes: 'הערות' } },
+    asset: { table: 'assets', one: 'נכס', name: 'name', f: { type: 'סוג', value: 'שווי', notes: 'הערות' } },
+    debt: { table: 'debts', one: 'חוב', name: 'lender', f: { original: 'סכום', payment: 'החזר חודשי', left: 'תשלומים שנשארו', due: 'עד מתי', notes: 'הערות' } }
+  };
+  const REP = ['פעם אחת', 'כל שבוע', 'כל חודש', 'כל חודשיים', 'כל שנה'], INS = ['בריאות', 'חיים', 'רכב', 'דירה', 'משכנתא', 'תאונות אישיות', 'אחר'], AST = ['דירה', 'קרן השתלמות', 'גמל / פנסיה', 'חיסכון בגמ"ח', 'עו"ש בזכות', 'רכב', 'מישהו חייב לנו', 'אחר'];
+  const opt = (l, v) => { const n = norm(v || '').trim(); return n && (l.find(x => norm(x).trim() === n) || l.find(x => norm(x).includes(n) || n.includes(norm(x).trim()))) || ''; };
+  function item(h, a) {
+    const K = Object.prototype.hasOwnProperty.call(KIND, a.type) && KIND[a.type];
+    if (!K) return { err: 'סוג לא מוכר' };
+    const name = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), today = iso(day0()), okD = d => D8.test(d || '') && !isNaN(new Date(d)), v = {}, pos = x => num(x) > 0 ? Math.round(num(x) * 100) / 100 : 0;
+    if (!name) return { err: 'חסר שם. שאל את המשתמש.' };
+    if (a.date && !okD(a.date)) return { err: 'התאריך לא תקין. צריך YYYY-MM-DD.' };
+    const n = x => norm(x || '').trim(), all = h.rows[K.table] || [], near = x => n(x) === n(name) || (n(x).length > 2 && n(name).length > 2 && (n(x).includes(n(name)) || n(name).includes(n(x))));
+    const ex = all.filter(x => n(x[K.name]) === n(name)), like = ex.length ? ex : all.filter(x => near(x[K.name]));
+    let up = a.action === 'update' || (ex.length === 1 && (pos(a.add_saved) > 0 || a.done === true)), auto = null;
+    if (a.type === 'insurance' && !like.length && LazyApp.insure) { auto = LazyApp.insure(h).find(x => !x.r && near(x.name)); if (auto) up = false; }
+    if (up && !like.length) return { err: `לא נמצא ${K.one} בשם "${name}". רשומים: ${all.map(x => x[K.name]).join(', ') || 'אין'}. שאל את המשתמש אם לרשום חדש.` };
+    if (up && like.length > 1) return { err: `יש כמה מתאימים: ${like.map(x => x[K.name]).join(', ')}. שאל את המשתמש למי התכוון.` };
+    if (!up && ex.length) return { err: `${K.one} בשם "${name}" כבר רשום. אם צריך לשנות אותו, קרא שוב עם action=update.` };
+    const old = up ? like[0] : null, amt = pos(a.amount);
+    if (a.note) v.notes = String(a.note).trim().slice(0, 200);
+    if (a.type === 'goal') {
+      if (amt) v.target = amt;
+      if (a.saved != null && num(a.saved) >= 0 && (num(a.saved) > 0 || up)) v.saved = pos(a.saved);
+      if (pos(a.add_saved)) v.saved = Math.round((num(old && old.saved) + pos(a.add_saved)) * 100) / 100;
+      if (okD(a.date)) v.by = a.date;
+      if (!up && !v.target) return { err: 'חסר הסכום שצריך לחסוך. שאל את המשתמש.' };
+    } else if (a.type === 'reminder') {
+      const rep = opt(REP, a.repeat);
+      if (okD(a.date)) v.date = a.date;
+      if (rep) v.repeat = rep;
+      if (!up) { if (!v.date) return { err: 'חסר תאריך. שאל את המשתמש מתי להזכיר.' }; v.repeat = rep || 'פעם אחת'; }
+      const R = v.repeat || (old && old.repeat) || 'פעם אחת';
+      if (v.date && v.date < today && R === 'פעם אחת') return { err: 'התאריך כבר עבר. שאל את המשתמש, או בחר את המועד הבא.' };
+      if (up && a.done === true) { const at = LazyApp.reminders.due(old, today); if (!at) return { err: 'התזכורת הזו לא מחכה עכשיו לטיפול.' }; v.done = at; }
+    } else if (a.type === 'insurance') {
+      if (amt) v.monthly = amt;
+      if (okD(a.date)) v.renew = a.date;
+      if (a.kind) v.kind = opt(INS, a.kind) || 'אחר';
+      if (auto) { v.bank = auto.name; if (!v.monthly) v.monthly = Math.round(auto.month); }
+    } else if (a.type === 'asset') {
+      if (amt) v.value = amt;
+      if (a.kind || !up) v.type = opt(AST, a.kind) || opt(AST, name) || 'אחר';
+      if (!up && !amt) return { err: 'חסר השווי. שאל את המשתמש כמה זה שווה בערך.' };
+      if (amt) v.updated = today;
+    } else {
+      if (amt) v.original = amt;
+      if (pos(a.payment)) v.payment = pos(a.payment);
+      if (pos(a.payments_left)) v.left = Math.round(pos(a.payments_left));
+      if (okD(a.date)) v.due = a.date;
+      if (!up) { if (!amt && !(v.payment && v.left)) return { err: 'חסר סכום החוב. שאל את המשתמש.' }; v.currency = 'שקל'; v.urgency = 'רגיל'; }
+    }
+    const ch = old ? Object.fromEntries(Object.entries(v).filter(([k, x]) => String(old[k] == null ? '' : old[k]) !== String(x))) : v;
+    if (old && !Object.keys(ch).some(k => k !== 'updated')) return { err: 'זה כבר רשום ככה, או שלא צוין מה לשנות.' };
+    const id = 'i' + Date.now().toString(36) + Object.keys(drafts).length, title0 = old ? old[K.name] : auto ? auto.name : name;
+    return drafts[id] = { id, item: a.type, fix: true, state: 'open', before: old ? { ...old } : null, ch, row: { desc: title0 }, data: old ? null : { [K.name]: title0, ...v } };
+  }
+  const showI = (k, v) => v === '' || v == null ? 'ריק' : /^(target|saved|monthly|value|original|payment)$/.test(k) ? abs(v) : D8.test(String(v).slice(0, 10)) ? dmy(String(v).slice(0, 10)) : E(v);
+  const itemText = d => `${d.before ? 'שינוי ב' : ''}${KIND[d.item].one} "${d.row.desc}": ${Object.entries(d.ch).filter(([k]) => KIND[d.item].f[k]).map(([k, v]) => `${KIND[d.item].f[k]} ${plain(showI(k, v))}`).join(', ')}. ${{ open: 'מחכה לאישור', saved: 'נשמר', off: 'בוטל' }[d.state]}`;
+  function itemHtml(d) {
+    const K = KIND[d.item];
+    return `<div class="ask__draft ask__draft--${d.state}"><div class="ask__dtop"><span><b>${E(d.row.desc)}</b><small>${K.one}</small></span></div>
+      <ul class="ask__chg">${Object.entries(d.ch).filter(([k]) => K.f[k]).map(([k, v]) => `<li><small>${K.f[k]}</small><span>${d.before && d.before[k] ? `<s>${showI(k, d.before[k])}</s> <i>במקומו</i> ` : ''}<b>${showI(k, v)}</b></span></li>`).join('')}</ul>
+      ${d.state === 'open' ? `<div class="ask__dbtn"><button type="button" class="btn btn--primary" data-askd="save" data-id="${d.id}">לשמור</button><button type="button" class="btn btn--ghost" data-askd="off" data-id="${d.id}">לבטל</button></div>` : d.state === 'saved' ? `<div class="ask__dend"><b>נשמר</b><button type="button" data-askd="undo" data-id="${d.id}">לבטל את השמירה</button></div>` : '<div class="ask__dend">בוטל, לא השתנה כלום</div>'}</div>`;
+  }
+  async function itemDo(d, act, h) {
+    const T = KIND[d.item].table, cur = () => (h.rows[T] || []).find(x => x.id === (d.before ? d.before.id : d.saved));
+    if (act === 'save' && d.state === 'open') {
+      if (d.before) { if (!cur()) throw Error('נמחק'); await h.save(T, { ...cur(), ...d.ch }); } else d.saved = (await h.save(T, { ...d.data })).id;
+      d.state = 'saved';
+    } else if (act === 'undo' && d.state === 'saved') {
+      if (d.before) { const back = {}; for (const k of Object.keys(d.ch)) back[k] = d.before[k] == null ? '' : d.before[k]; await h.save(T, { ...(cur() || d.before), ...back }); } else await h.remove(T, d.saved);
+      d.state = 'off';
+    }
   }
   // תיקון תנועה קיימת: מוצאים, מציגים לפני ואחרי, ושומרים רק באישור
   const COUNT = ['רגיל', 'לא נספר', 'חייבים לנו', 'החזר שקיבלנו'];
@@ -719,9 +854,16 @@
     edit_transaction(a, h, seen) {
       const d = fix(h, a.find, a.change);
       if (d.err) return d.err;
-      for (const o of Object.values(drafts)) if (o.fix && o !== d && !seen.drafts.includes(o) && /open|pick/.test(o.state)) o.state = 'off';
+      for (const o of Object.values(drafts)) if (o.fix && !o.item && o !== d && !seen.drafts.includes(o) && /open|pick/.test(o.state)) o.state = 'off';
       seen.drafts.push(d);
       return fixText(d);
+    },
+    prepare_item(a, h, seen) {
+      const d = item(h, a);
+      if (d.err) return d.err;
+      for (const o of Object.values(drafts)) if (o.item === d.item && o !== d && !seen.drafts.includes(o) && o.state === 'open' && o.row.desc === d.row.desc) o.state = 'off';
+      seen.drafts.push(d);
+      return itemText(d);
     },
     can_buy(a, h) {
       const p = Math.max(0, num(a.price)), n = Math.min(60, Math.max(0, Math.round(num(a.payments))));
@@ -739,7 +881,7 @@
       seen.list = byDate(e.flatMap(x => x[1].l));
       return e.length ? ['7 חודשי התקציב האחרונים, כולל הנוכחי:', ...e.map(([k, x]) => { const n = Object.keys(x.by).length; return `${k} (${x.c}): ${n >= 5 ? 'קבוע, כמעט כל חודש' : n >= 3 ? 'חוזר, אבל לא כל חודש' : n === 2 ? 'היה בחודשיים בלבד' : 'היה בחודש אחד בלבד, לא נראה קבוע'}. ${Object.entries(x.by).map(([m, v]) => `${m}: ${R0(v)}`).join(', ')}`; })].join('\n') : 'לא נמצאו תנועות כאלה ב-7 החודשים האחרונים.';
     },
-    info: (a, h) => TOPIC[a.topic] ? hideAll(flat(answer(TOPIC[a.topic], h, null))) : 'נושא לא מוכר'
+    info: (a, h) => { const p = { savings_goals: 'goals', insurance: 'insurance', reminders: 'reminders', assets_and_debts: 'assets', yearly_events: 'events' }[a.topic]; return p && LazyApp.goalOf ? hideAll(flat(PLAN[p](h))) : TOPIC[a.topic] ? hideAll(flat(answer(TOPIC[a.topic], h, null))) : 'נושא לא מוכר'; }
   };
   const hideAll = x => x.replace(/\d{7,}/g, '#');
 
@@ -782,13 +924,15 @@
     return '\n\nבדיקת היתרה לשאלה הזו כבר נעשתה, ענה לפיה ובלי כלי נוסף:\n' + TOOLS.bank_change({ from, to }, h, seen);
   }
   // שיחה עם הבינה: היא מבקשת נתונים, הכלים כאן מחזירים, עד שיש תשובה
-  const ACT = / (?:אל תספור|אל תספרי|לא לספור|תעביר|תעבירי|תשנה|תשני|שנה|תסמן|תסמני|סמן|תתקן|תתקני|תקן|תעדכן|תעדכני|עדכן|תוסיף|תוסיפי|הוסף|תרשום|תרשמי|רשום|הוצאתי|הוצאנו|שילמתי|שילמנו|קניתי|קנינו|קיבלתי|קיבלנו|כן|תמחק|תמחקי) /;
-  const DID = /(?:^|[\s,.])(?:ו?(?:סימנתי|סימנו|נסמן|אסמן|העברתי|העברנו|נעביר|אעביר|שיניתי|שינינו|נשנה|אשנה|עדכנתי|עדכנו|נעדכן|תיקנתי|נתקן|רשמתי|רשמנו|נרשום|הוספתי|הוספנו|נוסיף|מחקתי|מחקנו|נמחק|נשמר|נשמרה|שמרתי|סומן|סומנה|הועבר|הועברה|עודכן|עודכנה|לא תיספר|לא נספור))(?=[\s,.:!]|$)/;
+  const ACT = / (?:אל תספור|אל תספרי|לא לספור|תעביר|תעבירי|תשנה|תשני|שנה|תסמן|תסמני|סמן|תתקן|תתקני|תקן|תעדכן|תעדכני|עדכן|תוסיף|תוסיפי|הוסף|תרשום|תרשמי|רשום|הוצאתי|הוצאנו|שילמתי|שילמנו|קניתי|קנינו|קיבלתי|קיבלנו|כן|תמחק|תמחקי|תזכיר|תזכירי|תזכירו|להזכיר|שמתי|שמנו|חסכתי|חסכנו|תפתח|תפתחי|לפתוח|טיפלתי|טיפלנו|סיימתי) /;
+  const DID = /(?:^|[\s,.])(?:ו?(?:סימנתי|סימנו|נסמן|אסמן|העברתי|העברנו|נעביר|אעביר|שיניתי|שינינו|נשנה|אשנה|עדכנתי|עדכנו|נעדכן|תיקנתי|נתקן|רשמתי|רשמנו|נרשום|הוספתי|הוספנו|נוסיף|מחקתי|מחקנו|נמחק|קבעתי|קבענו|אזכיר|נזכיר|הזכרתי|פתחתי|פתחנו|נשמר|נשמרה|שמרתי|סומן|סומנה|הועבר|הועברה|עודכן|עודכנה|לא תיספר|לא נספור))(?=[\s,.:!]|$)/;
   async function brain(q, h, past, hint) {
     const seen = { list: [], drafts: [], used: [] }, context = snapshot(h) + ready(q, h, past, seen), messages = [...past, { role: 'user', content: q + (hint || '') }];
     const nq = norm(q);
     if (!hint && seen.card && CHG.test(nq)) { const c = seen.card(nq); if (c) return { ai: true, used: ['למה היתרה השתנתה'], ...c }; }
     if (simple(nq) && !hint) {
+      const pl = (/ כמה /.test(nq) || (/ (?:מה|מתי|אילו|איזה|יש) /.test(nq) && !ACT.test(nq))) && plan(nq, h, when(nq));
+      if (pl) return { ai: true, used: ['המסכים החדשים'], ...pl };
       const c = seen.card && seen.card(nq);
       if (c) return { ai: true, used: ['חישוב יתרות'], ...c };
       const t = when(nq);
@@ -814,7 +958,7 @@
         if (ACT.test(norm(q)) && DID.test(s.text) && !/\?/.test(s.text)) {
           if (seen.nudged || i >= 3) return { ai: true, used: seen.used, t: 'לא הצלחתי להכין את השינוי, ושום דבר לא השתנה. אפשר לכתוב שוב עם שם העסק, הסכום או התאריך.' };
           seen.nudged = true;
-          messages.push({ role: 'assistant', content: d.message.content }, { role: 'user', content: 'עוד לא הוכן שום שינוי. קרא עכשיו ל-edit_transaction או ל-add_transaction כדי להכין אותו לאישור שלי.' });
+          messages.push({ role: 'assistant', content: d.message.content }, { role: 'user', content: 'עוד לא הוכן שום שינוי. קרא עכשיו לכלי המתאים (add_transaction, edit_transaction או prepare_item) כדי להכין אותו לאישור שלי.' });
           continue;
         }
         return { ai: true, used: seen.used, html: s.html, text: s.text, chips: s.chips, more: rowsOf(seen.list, 25), note: bad.length ? `${bad.length === 1 ? 'הסכום' : 'הסכומים'} ${bad.map(abs).join(', ')} ${bad.length === 1 ? 'חושב' : 'חושבו'} על ידי הבוט ולא ${bad.length === 1 ? 'מופיע' : 'מופיעים'} בנתונים כמו שהם. כדאי לוודא.` : '' };
@@ -829,7 +973,7 @@
       if (calls.length === 1 && seen.card && !seen.drafts.length && simple(nq)) { const c = seen.card(nq); if (c) return { ai: true, used: seen.used, ...c }; }
       seen.card = null;
       // הטיוטות מוכנות: מציגים מיד לאישור, בלי עוד פנייה לבינה
-      if (seen.drafts.length && calls.every(c => /^(add|edit)_transaction$/.test(c.function.name))) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
+      if (seen.drafts.length && calls.every(c => /^(?:(?:add|edit)_transaction|prepare_item)$/.test(c.function.name))) return { ai: true, used: seen.used, ...draftsAnswer(seen.drafts) };
     }
     return { error: 'ai' };
   }
@@ -863,7 +1007,7 @@
       ${m.a.note ? `<small class="ask__note">${m.a.note}</small>` : ''}
       ${m.a.link ? `<a class="ask__link" href="${E(m.a.link.href)}">${E(m.a.link.t)}</a>` : ''}${fbHtml(m)}${m.a.alert ? `<button type="button" class="ask__fbopen" data-asktip="toggle">${mem.get().off ? 'להקפיץ שוב הודעות חשובות' : 'לא להקפיץ לי הודעות'}</button>` : ''}</div>${last && m.a.chips && m.a.chips.length ? chips(m.a.chips) : ''}`;
   const listHtml = () => chat.list.length ? chat.list.map((m, i) => bubble(m, i === chat.list.length - 1)).join('')
-    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם, או לכתוב "הוצאתי 20 שקל על מאפייה" ואכין רישום לאישור. למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}${mem.get().off ? '<button type="button" class="ask__fbopen" data-asktip="toggle">להקפיץ שוב הודעות חשובות</button>' : ''}</div>${chips(EX)}`;
+    : `<div class="ask__a"><p>שלום! אפשר לשאול אותי על הכסף שלכם, או לכתוב "הוצאתי 20 שקל על מאפייה" ואכין רישום לאישור. למשל:</p>${smart() ? '<small class="ask__note">הבוט נעזר בבינה מלאכותית של Groq. השאלה והנתונים שקשורים אליה נשלחים אליה לצורך התשובה.</small>' : ''}${mem.get().off ? '<button type="button" class="ask__fbopen" data-asktip="toggle">להקפיץ שוב הודעות חשובות</button>' : ''}</div>${chips(smart() ? [...EX.slice(0, 5), 'תזכיר לי ארנונה ב-1 לחודש'] : EX)}`;
   LazyApp.view('ask', (params, h) => {
     const q = params && params.get && params.get('q');
     if (q) { history.replaceState(null, '', '#/x/ask'); push(q); }
