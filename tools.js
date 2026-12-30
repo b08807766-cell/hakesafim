@@ -125,6 +125,7 @@
   LazyApp.health=h=>{
     const L=[],add=(ok,t,sub,href)=>L.push({ok:!!ok,t,sub,href}),tx=h.rows.tx||[],b=h.settings.bank_balance;
     if(b&&b.at){const hr=(Date.now()-new Date(b.at))/36e5,ago=hr<1?'לפני פחות משעה':hr<2?'לפני שעה':hr<24?`לפני ${Math.floor(hr)} שעות`:hr<48?'לפני יום':`לפני ${Math.floor(hr/24)} ימים`;add(hr<72,hr<72?'הבנק מתעדכן':'הבנק לא התעדכן',`עודכן ${ago}${hr<72?'':'. כדאי לבדוק שהמחשב דולק ומחובר'}`)}
+    const bk=h.settings.backup;if(bk&&bk.at){const n=Math.max(0,gap(new Date(bk.at).toLocaleDateString('sv-SE'),today()));add(n<=14,n<=14?'יש גיבוי מעודכן':'הגיבוי ישן',`נשמר במחשב ${n===0?'היום':n===1?'אתמול':`לפני ${n} ימים`}, ${num(bk.count).toLocaleString('en-US')} רשומות${n<=14?'':'. כדאי לבדוק שהמחשב דולק ומחובר'}`)}
     const ks=[P.now(),P.shift(P.now(),-1)],un=tx.filter(r=>!r.category&&LazyApp.counted(r)&&ks.includes(P.txKey(r))).length;
     add(!un,un?(un===1?'תנועה אחת בלי קטגוריה':`${un} תנועות בלי קטגוריה`):'התנועות ממוינות',un?'מהחודש ומהחודש הקודם':'החודש והחודש הקודם','#/x/sort');
     // כפילות = רישום ידני, ותנועה מהבנק או מהכרטיס באותו סכום ובהפרש של עד יומיים. שתי תנועות מהבנק הן תמיד נפרדות
