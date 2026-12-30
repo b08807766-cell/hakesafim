@@ -136,6 +136,13 @@
     const y=(h.rows.yearly||[]).filter(x=>x.kind!=='הכנסה'&&x.when&&day(x.when)>=today()&&!amt(x)).length;
     if((h.rows.yearly||[]).length)add(!y,y?(y===1?'לאירוע אחד חסר סכום':`ל-${y} אירועים חסר סכום`):'לכל האירועים יש סכום',y?'בלי סכום אי אפשר לחשב כמה להפריש':'הקופה לחגים מחושבת','#/t/yearly');
     return L};
+  // הבנק או כרטיס לא נותנים להיכנס. אותן הודעות כמו login.ts בשרת
+  LazyApp.loginText=x=>{const n=x.label+(x.num?` ${x.num}`:''),d=dm(new Date(x.at).toLocaleDateString('sv-SE'));
+    return x.kind==='stale'?{title:`${n} לא מתעדכן`,sub:`מאז ${d} אין חיבור. הניסיונות נמשכים`}:{title:`${n}: הסיסמה ${x.kind==='blocked'?'נחסמה':'נדחתה'}`,sub:`לא מתעדכן מאז ${d}. צריך סיסמה חדשה`}};
+  LazyApp.view('login',(p,h)=>{const l=h.settings.login_issues||[],b=h.settings.bank_balance,fix=l.filter(x=>x.kind!=='stale');
+    return page('חיבור לבנק ולכרטיסים','האם הנתונים מתעדכנים',`${hero(l.length?'צריך טיפול':'הכול מחובר',l.length?(l.length===1?'חיבור אחד':`${l.length} חיבורים`):'אין מה לתקן',b&&b.at?`היתרה בבנק נכונה ל-${dm(new Date(b.at).toLocaleDateString('sv-SE'))}`:'')}
+      ${card('מה קרה',l.map(x=>{const t=LazyApp.loginText(x);return row('alert',h.esc(t.title),t.sub,null,null,1)}).join(''))}
+      ${fix.length?card('מה עושים',row('shield','מחדשים את הסיסמה',`באתר של ${[...new Set(fix.map(x=>h.esc(x.label)))].join(' ושל ')}, ונכנסים איתה פעם אחת`)+row('edit','מקלידים אותה בכספת','במחשב פותחים את Claude וכותבים: תפתח את הכספת')+row('check','העדכון חוזר לבד','בעדכון הבא, עד 3 שעות')):''}`)});
   LazyApp.view('health',(p,h)=>{const L=LazyApp.health(h),bad=L.filter(x=>!x.ok);
     return page('בדיקת תקינות','האם הכול מעודכן ומסודר',`${hero(bad.length?'כדאי לטפל':'הכול תקין',bad.length?(bad.length===1?'דבר אחד':`${bad.length} דברים`):'אין מה לתקן',`מתוך ${L.length} בדיקות`)}
       ${card('לטיפול',bad.map(x=>row('alert',x.t,x.sub,null,x.href,1)).join(''))}${card('תקין',L.filter(x=>x.ok).map(x=>row('check',x.t,x.sub)).join(''))}`)});

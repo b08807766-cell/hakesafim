@@ -157,6 +157,7 @@ window.kwHit = (t, w) => w.length > 3 ? t.includes(w) : new RegExp('(^|[^\\u0590
     // "דורש טיפול": שורה אחת לכל נושא, במקום פס לכל דבר
     const todo = [];
     const row = (icon, href, title, sub, cls = '') => todo.push(`<li><a class="todo__r ${cls}" href="${href}"><i>${h.icon(icon)}</i><span><b>${title}</b><small>${sub}</small></span>${h.icon('back', 'todo__go')}</a></li>`);
+    if (LazyApp.loginText) for (const x of h.settings.login_issues || []) { const t = LazyApp.loginText(x); row('alert', '#/x/login', h.esc(t.title), t.sub, x.kind === 'stale' ? '' : 'bad'); }
     if (bank) {
       const up = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).reduce((a, x) => a + x.sum, 0);
       const upAt = Object.values(h.settings.card_upcoming || {}).filter(x => x && x.sum > 0.5 && new Date(x.date) > now).map(x => new Date(x.date)).sort((x, y) => x - y)[0];
